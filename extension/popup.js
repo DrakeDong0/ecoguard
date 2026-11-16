@@ -38,7 +38,49 @@ let statusReady = false;
 let dataBusy = false;
 let writesInFlight = 0;
 let pendingConfirmation = null;
-const readRequests = new Set(['status', 'managementStatus', 'unloadedTabsStatus']);
+const readRequests = new Set(['status', 'managementStatus', 'unloadedTabsStatus', 'diagnosticsStatus']);
+
+const checkUnloading = document.getElementById('check-unloading');
+checkUnloading.disabled = false;
+checkUnloading.addEventListener('click', async () => {
+  if (checkUnloading.disabled) return;
+  checkUnloading.disabled = true;
+  const output = document.getElementById('unloading-status');
+  const list = document.getElementById('unloading-reasons');
+  list.replaceChildren();
+  output.textContent = 'Checking tab safety and idle time…';
+  const reasons = {
+    'active-tab': 'Active in its window', 'pinned-tab': 'Pinned',
+    'audible-tab': 'Playing sound', 'already-discarded': 'Already unloaded',
+    'browser-protected': 'Chrome prevents automatic unloading',
+    'protected-tab': 'Tab protection enabled', 'protected-site': 'Site protection enabled',
+    'recently-active': 'Waiting for idle timeout', 'recent-interaction': 'Recent page interaction',
+    'frequent-use': 'Visited at least 3 times within 30 minutes',
+    'inspection-failed': 'Page safety check unavailable — refresh this page',
+    'download-in-progress': 'A download is still in progress',
+    'unknown-downloads': 'Cannot read download status', 'edited-page': 'Page marked edited',
+    'playing-media': 'Media is playing', 'embedded-frame': 'Embedded frame detected',
+    capturing: 'Media capture detected', sharing: 'Media sharing detected',
+    'manager-paused': 'Automatic unloading is paused',
+    eligible: 'Eligible now; waiting for the next scan (at most 2 unloads per scan)'
+  };
+  try {
+    const result = await request({ type: 'diagnosticsStatus' });
+    output.textContent = result.lastScanAt
+      ? `Last scan: ${new Date(result.lastScanAt).toLocaleTimeString()}.`
+      : 'No scan has run in this browser session yet.';
+    if (result.lastError) output.textContent += ` Worker error: ${result.lastError}`;
+    if (result.downloadsInProgress === true) output.textContent += ' An active download blocks all automatic unloading.';
+    for (const tab of result.tabs) {
+      const row = document.createElement('li');
+      const idleTime = tab.idleSeconds === null ? 'unknown idle time' : `${Math.floor(tab.idleSeconds / 60)}m ${tab.idleSeconds % 60}s idle`;
+      row.textContent = `${tab.title}: ${reasons[tab.reason] ?? tab.reason}. ${idleTime}; effective timeout ${tab.effectiveIdleMinutes} min.`;
+      if (tab.probeReason) row.textContent += ` Safety: ${reasons[tab.probeReason] ?? tab.probeReason}.`;
+      list.append(row);
+    }
+  } catch (error) { output.textContent = error.message; }
+  finally { checkUnloading.disabled = false; }
+});
 
 async function request(message) {
   const mutation = !readRequests.has(message.type);

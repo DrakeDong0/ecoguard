@@ -365,6 +365,39 @@ export function createBrowserWorker({ chrome, now = Date.now, probe,
     status: () => enqueue(async () => ({ settings: await settings.read(), version: VERSION,
       cleanupAvailable: true, paused: session.paused, lastScanAt: session.lastScanAt,
       historyCount: history.length, lastError })),
+    diagnosticsStatus: () => enqueue(async () => {
+      const config = await settings.read();
+      const busy = await downloadsBusy();
+      const rows = await Promise.all((await chrome.tabs.query({})).filter(tab =>
+        hostnameFromUrl(tab.url) && tab.incognito === false).map(async tab => {
+        const hostname = hostnameFromUrl(tab.url);
+        const activity = session.tabs[tab.id];
+        const basic = evaluateBasicEligibility({ tab, activity, settings: config,
+          now: time(), paused: session.paused });
+        let reason = basic.reason;
+        let probeReason;
+        let safety;
+        if (tab.active === false && tab.discarded === false) {
+          safety = await safetyClient.inspect(tab);
+          if (safety.inspected !== true) probeReason = safety.reason;
+          else probeReason = [['edited', 'edited-page'], ['playingMedia', 'playing-media'],
+            ['hasEmbeddedFrame', 'embedded-frame'], ['capturing', 'capturing'], ['sharing', 'sharing']]
+            .find(([flag]) => safety[flag] === true)?.[1];
+        }
+        if (basic.candidate) {
+          safety ??= await safetyClient.inspect(tab);
+          reason = evaluateEligibility({ tab, activity, settings: config, now: time(),
+            paused: session.paused, safety, downloadsInProgress: busy }).reason;
+        }
+        return { id: tab.id, title: tab.title || hostname, hostname, reason, probeReason,
+          idleSeconds: validTime(activity?.lastActiveAt, time())
+            ? Math.floor((time() - activity.lastActiveAt) / 1000) : null,
+          effectiveIdleMinutes: Math.max(config.idleMinutes,
+            config.learnedHostDelays.find(rule => rule.hostname === hostname)?.idleMinutes ?? 0) };
+      }));
+      return { tabs: rows, paused: session.paused, lastScanAt: session.lastScanAt,
+        lastError, downloadsInProgress: busy };
+    }),
     saveSettings: idleMinutes => run(async () => ({ settings: await settings.save(idleMinutes), version: VERSION })),
     setPaused: paused => run(async () => {
       if (typeof paused !== 'boolean') throw new Error('Pause must be true or false.');

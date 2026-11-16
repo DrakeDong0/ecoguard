@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "EcoGuard",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Automatically unload idle tabs with conservative page safety checks and local controls.",
   "minimum_chrome_version": "120",
   "permissions": ["storage", "tabs", "alarms", "downloads"],

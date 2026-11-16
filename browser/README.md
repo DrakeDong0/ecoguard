@@ -13,8 +13,8 @@ npm run verify:browser
 The command validates the manifest/assets/JavaScript, runs the automated tests and produces:
 
 - `build/extension/` — loadable unpacked extension.
-- `build/EcoGuard-extension-0.1.0.zip` — deterministic source package with `manifest.json` at its root.
-- `build/EcoGuard-extension-0.1.0.zip.sha256` — package checksum.
+- `build/EcoGuard-extension-0.1.2.zip` — deterministic source package with `manifest.json` at its root.
+- `build/EcoGuard-extension-0.1.2.zip.sha256` — package checksum.
 
 Open `chrome://extensions`, enable Developer mode, select **Load unpacked**, and select `build/extension`. Chrome 120 or later is the extension's minimum. To install from the ZIP, extract it to a stable directory and select that directory. Do not load the ZIP directly. Personal unpacked installation requires no store account. Store publication is outside this local release.
 
@@ -90,7 +90,7 @@ Keep browser version, page count, machine workload and power conditions fixed an
 
 ## Reset, troubleshoot and remove
 
-If the popup reports a connection error, inspect the service-worker errors in `chrome://extensions`, reload the extension, refresh disposable pages and reopen the popup. A missing receiver protects a page. If no tab unloads, check pause, threshold, recent use, site/tab exceptions, active downloads and page safety first. Active tabs in every window are protected.
+If the popup reports a connection error, inspect the service-worker errors in `chrome://extensions`, reload the extension, refresh disposable pages and reopen the popup. A missing receiver protects a page. If no tab unloads, open **Why tabs stay loaded** at the bottom of the popup and click **Check background tabs** while staying on another tab. The report shows each web tab’s idle time, effective timeout, current blocking reason, last scan time and worker errors. Checking does not reset idle times or unload tabs. Check pause, threshold, recent use, site/tab exceptions, active downloads and page safety first. Active tabs in every window are protected.
 
 Use history-only and learning-only resets for their respective data. Full reset restores defaults, clears history/learning/tab exceptions/restore records, grants fresh grace and leaves automatic unloading paused. It does not close/reload tabs, clear page edits, delete export files or affect unrelated storage. An interrupted reset is retried after a worker restart within the same browser session.
 

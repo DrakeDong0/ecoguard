@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <header><span class="mark" aria-hidden="true">e</span><div><h1>EcoGuard</h1><p>v<span id="version">0.1.0</span></p></div></header>
+  <header><span class="mark" aria-hidden="true">e</span><div><h1>EcoGuard</h1><p>v<span id="version">0.1.2</span></p></div></header>
   <main>
     <button id="pause" type="button" disabled>Pause automatic unloading</button>
     <form id="settings">
@@ -60,6 +60,14 @@
         </div>
       </details>
       <p id="data-feedback" role="status" aria-live="polite"></p>
+    </section>
+    <section class="management">
+      <details>
+        <summary>Why tabs stay loaded</summary>
+        <button id="check-unloading" type="button">Check background tabs</button>
+        <p id="unloading-status" class="hint" role="status"></p>
+        <ul id="unloading-reasons"></ul>
+      </details>
     </section>
   </main>
   <dialog id="confirmation" aria-labelledby="confirmation-heading" aria-describedby="confirmation-text">

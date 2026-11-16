@@ -20,7 +20,7 @@ function node(disabled = false) {
 }
 
 export async function popup(sendMessage, { status = async () => ({
-  ok: true, settings: { idleMinutes: 30 }, version: '0.1.0', paused: false
+  ok: true, settings: { idleMinutes: 30 }, version: '0.1.2', paused: false
 }), managementStatus = async () => ({
   ok: true, currentTab: null, protectedHosts: [], restoreTarget: null
 }), tabs = {} } = {}) {

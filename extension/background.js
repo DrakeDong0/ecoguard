@@ -19,6 +19,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     operation = worker.setPaused(message.paused);
   } else if (message?.type === 'managementStatus') {
     operation = worker.managementStatus();
+  } else if (message?.type === 'diagnosticsStatus') {
+    operation = worker.diagnosticsStatus();
   } else if (message?.type === 'exportHistory') {
     operation = worker.exportHistory();
   } else if (message?.type === 'clearHistory') {

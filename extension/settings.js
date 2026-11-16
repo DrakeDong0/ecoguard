@@ -1,7 +1,7 @@
 import { DEFAULT_PROTECTED_HOSTS, normalizeProtectedHosts } from './hostname.js';
 import { normalizeLearnedHostDelays, MIN_IDLE_MINUTES, MAX_IDLE_MINUTES } from './learning.js';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.2';
 export const DEFAULT_SETTINGS = Object.freeze({
   schemaVersion: 1, idleMinutes: 30, protectedHosts: DEFAULT_PROTECTED_HOSTS,
   learnedHostDelays: Object.freeze([])
