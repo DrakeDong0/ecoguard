@@ -296,7 +296,7 @@ const context = edited => ({ currentTab: { tabId: 1, url: tab(1).url, hostname: 
 
 test('popup reset confirmation is cancellable, and export never claims the file already completed', async () => {
   const p = await popup(async message => message.type === 'unloadedTabsStatus'
-    ? { ok: true, tabIds: [] } : { ok: true, eventCount: 3 }, {
+    ? { ok: true, tabs: [] } : { ok: true, eventCount: 3 }, {
     managementStatus: async () => ({ ok: true, ...context(false) })
   });
   await p.element('clear-history').listeners.click();
@@ -313,7 +313,7 @@ test('popup confirms resets explicitly, blocks duplicate submits and refreshes d
   let done = false;
   let finish;
   const p = await popup(message => {
-    if (message.type === 'unloadedTabsStatus') return { ok: true, tabIds: [] };
+    if (message.type === 'unloadedTabsStatus') return { ok: true, tabs: [] };
     return new Promise(resolve => { finish = () => { done = true; resolve({ ok: true }); }; });
   }, { status: async () => ({ ok: true, settings: { idleMinutes: done ? 30 : 5, learnedHostDelays: [] }, paused: done,
     historyCount: done ? 0 : 3 }), managementStatus: async () => ({ ok: true, ...context(false) }) });
@@ -335,27 +335,27 @@ test('popup confirms resets explicitly, blocks duplicate submits and refreshes d
 test('popup edit reset confirmation binds the original tab and leaves refreshed protections visible', async () => {
   let edited = true;
   const p = await popup(async message => {
-    if (message.type === 'unloadedTabsStatus') return { ok: true, tabIds: [] };
+    if (message.type === 'unloadedTabsStatus') return { ok: true, tabs: [] };
     assert.equal(message.type, 'resetPageEdits');
     edited = false;
     return { ok: true, reset: true };
   }, { managementStatus: async () => ({ ok: true, ...context(edited) }) });
   await p.element('reset-edits').listeners.click();
   assert.match(p.element('confirmation-text').textContent, /Save your work first/);
-  assert.match(p.element('confirmation-text').textContent, /five-minute interaction grace/);
+  assert.match(p.element('confirmation-text').textContent, /capped by your idle timeout/);
   assert.equal(p.requests.some(message => message.type === 'resetPageEdits'), false);
   await p.element('confirm-reset').listeners.click();
   assert.deepEqual(p.requests.find(message => message.type === 'resetPageEdits'),
     { type: 'resetPageEdits', tabId: 1, expectedUrl: tab(1).url, confirmed: true });
   assert.equal(p.element('reset-edits').disabled, true);
-  assert.match(p.element('edit-state').textContent, /No edited-page protection/);
+  assert.doesNotMatch(p.element('edit-state').textContent, /Edited page protection is active/);
 });
 
 test('popup disables edit reset for unedited/uninspectable pages and shows backend errors without reporting success', async () => {
   for (const safety of [{ inspected: true, edited: false }, { inspected: false }]) {
     const state = context(false);
     state.currentTab.safety = safety;
-    const p = await popup(async () => ({ ok: true, tabIds: [] }), {
+    const p = await popup(async () => ({ ok: true, tabs: [] }), {
       managementStatus: async () => ({ ok: true, ...state })
     });
     assert.equal(p.element('reset-edits').disabled, true);
@@ -363,7 +363,7 @@ test('popup disables edit reset for unedited/uninspectable pages and shows backe
     assert.equal(p.element('confirmation').open, undefined);
   }
   const p = await popup(async message => message.type === 'unloadedTabsStatus'
-    ? { ok: true, tabIds: [] } : { ok: false, error: 'Storage unavailable' }, {
+    ? { ok: true, tabs: [] } : { ok: false, error: 'Storage unavailable' }, {
     managementStatus: async () => ({ ok: true, ...context(false) })
   });
   await p.element('reset-learning').listeners.click();
@@ -373,7 +373,7 @@ test('popup disables edit reset for unedited/uninspectable pages and shows backe
 });
 
 test('Escape cancels a reset confirmation and a failed dialog cannot authorize a reset', async () => {
-  const p = await popup(async () => ({ ok: true, tabIds: [] }), {
+  const p = await popup(async () => ({ ok: true, tabs: [] }), {
     managementStatus: async () => ({ ok: true, ...context(false) })
   });
   await p.element('reset-learning').listeners.click();
@@ -390,7 +390,7 @@ test('Escape cancels a reset confirmation and a failed dialog cannot authorize a
 
 test('reset controls wait for an outstanding preference save, preventing a reset/write race', async () => {
   let finish;
-  const p = await popup(message => message.type === 'unloadedTabsStatus' ? { ok: true, tabIds: [] }
+  const p = await popup(message => message.type === 'unloadedTabsStatus' ? { ok: true, tabs: [] }
     : new Promise(resolve => { finish = resolve; }), {
     managementStatus: async () => ({ ok: true, ...context(false) })
   });

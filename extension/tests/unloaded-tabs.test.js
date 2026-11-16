@@ -6,6 +6,14 @@ import { popup } from './helpers/popup.js';
 import { background } from './helpers/background.js';
 
 const tab = (id, fields = {}) => ({ id, discarded: true, active: false, pinned: false, incognito: false, ...fields });
+const displayTab = (id, fields = {}) => ({ id, title: 'Untitled tab', url: '', ...fields });
+const checkboxes = p => p.element('unloaded-tabs').children
+  .filter(row => row.children[0]?.children[0]?.type === 'checkbox')
+  .map(row => row.children[0].children[0]);
+function selectAll(p) {
+  p.element('select-all-unloaded').checked = true;
+  p.element('select-all-unloaded').listeners.change();
+}
 
 function browser(initial) {
   const records = new Map(initial.map(value => [value.id, value]));
@@ -32,13 +40,13 @@ test('listing unloaded tabs across windows excludes active, pinned, private and 
     tab(8, { active: undefined }), tab(9, { pinned: undefined }),
     tab(10, { incognito: undefined }), tab(-1)
   ]);
-  assert.deepEqual(await b.service.list(), [1, 2]);
+  assert.deepEqual(await b.service.list(), [displayTab(1), displayTab(2)]);
   assert.deepEqual(b.removed, []);
 });
 
 test('close rechecks the displayed selection and skips restored, active, pinned or missing tabs', async () => {
   const b = browser([tab(1), tab(2), tab(3), tab(4), tab(5)]);
-  const selection = await b.service.list();
+  const selection = (await b.service.list()).map(tab => tab.id);
   b.records.set(1, tab(1, { discarded: false }));
   b.records.set(2, tab(2, { active: true }));
   b.records.set(3, tab(3, { pinned: true }));
@@ -77,44 +85,114 @@ test('a mismatched lookup result never closes the requested tab', async () => {
   assert.deepEqual(b.removed, []);
 });
 
-test('popup displays the count and closes only after a click, then refreshes the count', async () => {
+test('popup displays unloaded tabs and closes only explicitly selected tabs after a click', async () => {
   let closed = false;
   const p = await popup(async message => {
-    if (message.type === 'unloadedTabsStatus') return { ok: true, tabIds: closed ? [] : [1, 2] };
+    if (message.type === 'unloadedTabsStatus') return { ok: true, tabs: closed ? []
+      : [displayTab(1, { title: 'Draft', url: 'https://example.org/draft' }), displayTab(2)] };
     assert.equal(message.type, 'closeUnloadedTabs');
     assert.deepEqual(Array.from(message.tabIds), [1, 2]);
     closed = true;
     return { ok: true, closed: 1, skipped: 1, failed: 0 };
   });
   const button = p.element('close-unloaded');
-  assert.equal(button.textContent, 'Close unloaded tabs (2)');
+  assert.equal(p.element('unloaded-summary').textContent, 'Unloaded tabs (2)');
+  assert.equal(checkboxes(p)[0].attributes['aria-label'], 'Close Draft');
+  assert.equal(p.element('unloaded-tabs').children[0].children[0].children[1].children[1].textContent,
+    'https://example.org/draft');
+  assert.equal(button.textContent, 'Close selected (0)');
+  assert.equal(button.disabled, true);
+  await button.listeners.click();
+  selectAll(p);
+  assert.equal(button.textContent, 'Close selected (2)');
   assert.equal(button.disabled, false);
   assert.equal(closed, false);
   await button.listeners.click();
   assert.equal(closed, true);
-  assert.equal(button.textContent, 'Close unloaded tabs (0)');
+  assert.equal(button.textContent, 'Close selected (0)');
   assert.equal(button.disabled, true);
   assert.match(p.element('unloaded-feedback').textContent, /Closed 1 unloaded tab\. Skipped 1/);
   assert.equal(p.element('idle').value, 30);
 });
 
 test('popup keeps the action disabled when there are no unloaded tabs or discovery fails', async () => {
-  for (const response of [{ ok: true, tabIds: [] }, { ok: false, error: 'Tab discovery failed' }]) {
+  for (const response of [{ ok: true, tabs: [] }, { ok: false, error: 'Tab discovery failed' }]) {
     const p = await popup(async () => response);
     assert.equal(p.element('close-unloaded').disabled, true);
-    assert.match(p.element('unloaded-feedback').textContent, /No unloaded tabs|Tab discovery failed/);
+    if (response.ok) assert.equal(p.element('unloaded-tabs').children[0].textContent, 'No unloaded tabs.');
+    else assert.match(p.element('unloaded-feedback').textContent, /Tab discovery failed/);
     await p.element('close-unloaded').listeners.click();
     assert.equal(p.requests.some(message => message.type === 'closeUnloadedTabs'), false);
     assert.equal(p.element('save').disabled, false);
   }
 });
 
+test('popup resolves the older worker ID response and excludes restored tabs and new arrivals', async () => {
+  const b = browser([tab(1, { title: 'Previously unloaded', url: 'https://example.org/old' }),
+    tab(2, { discarded: false }), tab(3, { pinned: true }), tab(4), tab(5, { active: true })]);
+  const p = await popup(async message => {
+    if (message.type === 'unloadedTabsStatus') return { ok: true, tabIds: [1, 2, 3, 5, 99] };
+    assert.deepEqual(Array.from(message.tabIds), [1]);
+    return { ok: true, ...await b.service.close(message.tabIds) };
+  }, { tabs: b.tabs });
+  assert.equal(p.element('unloaded-feedback').textContent, '');
+  assert.equal(p.element('unloaded-summary').textContent, 'Unloaded tabs (1)');
+  const [checkbox] = checkboxes(p);
+  assert.equal(checkbox.attributes['aria-label'], 'Close Previously unloaded');
+  assert.equal(p.element('close-unloaded').disabled, true);
+  checkbox.checked = true;
+  checkbox.listeners.change();
+  await p.element('close-unloaded').listeners.click();
+  assert.deepEqual(b.removed, [1]);
+  assert.equal(p.element('unloaded-summary').textContent, 'Unloaded tabs (0)');
+  assert.ok(b.records.has(4));
+});
+
+test('popup recovers after discovery failure and preserves only still-available selections on tab events', async () => {
+  let response = { ok: true, unexpected: [] };
+  const p = await popup(async () => response);
+  assert.match(p.element('unloaded-feedback').textContent, /Reload EcoGuard in chrome:\/\/extensions/);
+  response = { ok: true, tabs: [displayTab(1), displayTab(2)] };
+  p.tabs.onUpdated.emit(1, { discarded: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.element('unloaded-feedback').textContent, '');
+  const staleCheckbox = checkboxes(p)[0];
+  staleCheckbox.checked = true;
+  staleCheckbox.listeners.change();
+  assert.equal(p.element('close-unloaded').textContent, 'Close selected (1)');
+  response = { ok: true, tabs: [displayTab(2), displayTab(3)] };
+  p.tabs.onUpdated.emit(1, { discarded: false });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.element('close-unloaded').textContent, 'Close selected (0)');
+  assert.equal(p.element('close-unloaded').disabled, true);
+  staleCheckbox.listeners.change();
+  assert.equal(p.element('close-unloaded').disabled, true);
+  assert.equal(p.element('unloaded-summary').textContent, 'Unloaded tabs (2)');
+});
+
+test('real popup and worker discover tabs and close only a chosen subset', async () => {
+  const b = browser([tab(1), tab(2)]);
+  const w = worker(b.tabs);
+  const p = await popup(message => w.send(message));
+  assert.equal(p.element('unloaded-summary').textContent, 'Unloaded tabs (2)');
+  const checkbox = checkboxes(p)[1];
+  checkbox.checked = true;
+  checkbox.listeners.change();
+  assert.equal(p.element('select-all-unloaded').indeterminate, true);
+  await p.element('close-unloaded').listeners.click();
+  assert.deepEqual(b.removed, [2]);
+  assert.equal(p.element('unloaded-summary').textContent, 'Unloaded tabs (1)');
+  assert.equal(p.element('close-unloaded').disabled, true);
+  assert.match(p.element('unloaded-feedback').textContent, /Closed 1 unloaded tab/);
+});
+
 test('popup blocks repeated clicks while closing and reports failures without losing the count', async () => {
   let finish;
   const p = await popup(message => message.type === 'unloadedTabsStatus'
-    ? { ok: true, tabIds: [1] }
+    ? { ok: true, tabs: [displayTab(1)] }
     : new Promise(resolve => { finish = resolve; }));
   const button = p.element('close-unloaded');
+  selectAll(p);
   const pending = button.listeners.click();
   assert.equal(button.disabled, true);
   await button.listeners.click();
@@ -122,14 +200,14 @@ test('popup blocks repeated clicks while closing and reports failures without lo
   finish({ ok: true, closed: 0, skipped: 0, failed: 1 });
   await pending;
   assert.match(p.element('unloaded-feedback').textContent, /Could not close 1 tab/);
-  assert.equal(button.textContent, 'Close unloaded tabs (1)');
+  assert.equal(button.textContent, 'Close selected (1)');
   assert.equal(button.disabled, false);
 });
 
 test('popup pause/resume reflects confirmed worker state and reports rejected changes', async () => {
   let fail = false;
   const p = await popup(async message => {
-    if (message.type === 'unloadedTabsStatus') return { ok: true, tabIds: [] };
+    if (message.type === 'unloadedTabsStatus') return { ok: true, tabs: [] };
     if (fail) return { ok: false, error: 'Pause could not be saved' };
     return { ok: true, paused: message.paused };
   });
@@ -165,7 +243,8 @@ test('worker restricts tab closing to its own popup and routes the explicit sele
     assert.equal(await w.send({ type: 'closeUnloadedTabs', tabIds: [1] }, sender), undefined);
   }
   assert.deepEqual(b.removed, []);
-  assert.deepEqual(await w.send({ type: 'unloadedTabsStatus' }), { ok: true, tabIds: [1, 2] });
+  assert.deepEqual(await w.send({ type: 'unloadedTabsStatus' }),
+    { ok: true, tabs: [displayTab(1), displayTab(2)] });
   assert.deepEqual(await w.send({ type: 'closeUnloadedTabs', tabIds: [1] }),
     { ok: true, closed: 1, skipped: 0, failed: 0 });
   assert.deepEqual(b.removed, [1]);

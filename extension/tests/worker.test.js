@@ -38,6 +38,19 @@ test('scans prefer the longest inactivity and attempt at most two tabs', async (
   assert.equal(b.records.get(2).discarded, false);
 });
 
+test('two-minute setting unloads on the first eligible alarm without a five-minute grace floor', async () => {
+  const b = browser({ local: { settings: { idleMinutes: 2 } } });
+  await b.worker.start();
+  b.clock.at = 2 * MINUTE - 1;
+  b.alarm();
+  await b.worker.settled();
+  assert.deepEqual(b.discarded, []);
+  b.clock.at++;
+  b.alarm();
+  await b.worker.settled();
+  assert.deepEqual(b.discarded, [1]);
+});
+
 test('worker restart preserves session observations while a new browser session grants fresh grace', async () => {
   const first = browser();
   await first.worker.start();

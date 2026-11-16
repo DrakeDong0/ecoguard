@@ -1,6 +1,7 @@
 import { normalizeHostname } from './hostname.js';
 
 export const MAX_LEARNED_HOSTS = 100;
+export const MIN_IDLE_MINUTES = 2;
 export const MAX_IDLE_MINUTES = 1440;
 
 /** Keep the newest valid rule for each exact hostname; evict oldest rules first. */
@@ -9,7 +10,7 @@ export function normalizeLearnedHostDelays(value) {
   const hosts = new Map();
   for (const entry of value) {
     const hostname = normalizeHostname(entry?.hostname);
-    if (!hostname || !Number.isInteger(entry.idleMinutes) || entry.idleMinutes < 5 ||
+    if (!hostname || !Number.isInteger(entry.idleMinutes) || entry.idleMinutes < MIN_IDLE_MINUTES ||
         entry.idleMinutes > MAX_IDLE_MINUTES || !Number.isFinite(entry.updatedAt) ||
         entry.updatedAt < 0) continue;
     const previous = hosts.get(hostname);

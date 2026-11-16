@@ -24,4 +24,4 @@ The acceptance runner uses headless Chrome and directs downloads to its disposab
 
 No full ten-minute-per-run resource study, extension-only overhead measurement, battery-discharge study or median restore-latency target is claimed. The restore check records one automation-observed reload, which is not a median benchmark. Browser totals and loopback response bytes have the attribution limits described in the [browser guide](README.md).
 
-Reproduce functional acceptance with `npm run test:browser`; allow approximately seven to nine minutes. Reproduce the smoke collector with `npm run benchmark:browser -- --smoke`. Generated screenshots, test exports, raw runs and release files remain under `build/`.
+Reproduce functional acceptance with `npm run test:browser`; the current runner uses a two-minute idle timeout, so allow approximately four to six minutes. Reproduce the smoke collector with `npm run benchmark:browser -- --smoke`. Generated screenshots, test exports, raw runs and release files remain under `build/`.

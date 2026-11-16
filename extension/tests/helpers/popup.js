@@ -1,7 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { createUnloadedTabsService } from '../../unloaded-tabs.js';
+import { event } from './browser.js';
 
-const source = await readFile(new URL('../../popup.js', import.meta.url), 'utf8');
+const source = (await readFile(new URL('../../popup.js', import.meta.url), 'utf8'))
+  .replace(/^import .*;\n/gm, '');
 
 function node(disabled = false) {
   return {
@@ -20,16 +23,19 @@ export async function popup(sendMessage, { status = async () => ({
   ok: true, settings: { idleMinutes: 30 }, version: '0.1.0', paused: false
 }), managementStatus = async () => ({
   ok: true, currentTab: null, protectedHosts: [], restoreTarget: null
-}) } = {}) {
+}), tabs = {} } = {}) {
   const elements = new Map();
   const element = id => {
     if (!elements.has(id)) elements.set(id, node(true));
     return elements.get(id);
   };
   const requests = [];
+  const tabApi = { onCreated: event(), onUpdated: event(), onRemoved: event(),
+    onActivated: event(), onReplaced: event(), ...tabs };
   vm.runInNewContext(source, {
+    createUnloadedTabsService,
     document: { getElementById: element, createElement: () => node() },
-    chrome: { runtime: { sendMessage: async message => {
+    chrome: { tabs: tabApi, runtime: { sendMessage: async message => {
       requests.push(structuredClone(message));
       if (message.type === 'status') return status();
       if (message.type === 'managementStatus') return managementStatus();
@@ -37,5 +43,5 @@ export async function popup(sendMessage, { status = async () => ({
     } } }
   });
   await new Promise(resolve => setImmediate(resolve));
-  return { element, requests };
+  return { element, requests, tabs: tabApi };
 }

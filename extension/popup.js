@@ -1,3 +1,5 @@
+import { createUnloadedTabsService } from './unloaded-tabs.js';
+
 const form = document.getElementById('settings');
 const idle = document.getElementById('idle');
 const save = document.getElementById('save');
@@ -167,8 +169,18 @@ async function refreshUnloadedTabs() {
     do {
       unloadedRefreshAgain = false;
       const response = await request({ type: 'unloadedTabsStatus' });
-      if (!Array.isArray(response.tabs)) throw new Error('Could not load unloaded tabs. Reopen the popup.');
-      unloadedTabs = response.tabs;
+      if (Array.isArray(response.tabs)) {
+        unloadedTabs = response.tabs;
+      } else if (Array.isArray(response.tabIds) &&
+          response.tabIds.every(id => Number.isInteger(id) && id >= 0)) {
+        // An already-running worker can still return the pre-picker response
+        // after the unpacked files are rebuilt. Resolve its IDs from live tabs.
+        const ids = new Set(response.tabIds);
+        unloadedTabs = (ids.size ? await createUnloadedTabsService(chrome.tabs).list() : [])
+          .filter(tab => ids.has(tab.id));
+      } else {
+        throw new Error('Could not load unloaded tabs. Reload EcoGuard in chrome://extensions and reopen the popup.');
+      }
       const available = new Set(unloadedTabs.map(tab => tab.id));
       selectedUnloadedIds = new Set([...selectedUnloadedIds].filter(id => available.has(id)));
       renderUnloadedTabs();
@@ -215,7 +227,8 @@ refreshUnloadedTabs().then(() => { unloadedFeedback.textContent = ''; })
 
 function unloadedTabsChanged() {
   if (unloadedClosing) return; // The close handler refreshes after the whole batch.
-  refreshUnloadedTabs().catch(error => { unloadedFeedback.textContent = error.message; });
+  refreshUnloadedTabs().then(() => { unloadedFeedback.textContent = ''; })
+    .catch(error => { unloadedFeedback.textContent = error.message; });
 }
 chrome.tabs?.onUpdated?.addListener((id, change) => {
   if (['discarded', 'pinned', 'url', 'title'].some(key => Object.hasOwn(change, key))) unloadedTabsChanged();
@@ -400,5 +413,5 @@ resetLocal.addEventListener('click', () => confirmReset(resetLocal, { type: 'res
   'EcoGuard data reset to defaults. Automatic unloading is paused; resume when ready.'));
 resetEdits.addEventListener('click', () => confirmReset(resetEdits,
   { type: 'resetPageEdits', tabId: management?.currentTab?.tabId, expectedUrl: management?.currentTab?.url },
-  `Clear edit protection for ${management?.currentTab?.hostname}? Save your work first. This does not save or erase page content. Further edits protect the page again. The five-minute interaction grace and all other safety checks still apply.`,
+  `Clear edit protection for ${management?.currentTab?.hostname}? Save your work first. This does not save or erase page content. Further edits protect the page again. Interaction grace lasts up to five minutes, capped by your idle timeout; all other safety checks still apply.`,
   'Edit protection cleared. Interaction grace and all other protections still apply.', protectionFeedback));

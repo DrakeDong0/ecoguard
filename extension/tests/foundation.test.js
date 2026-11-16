@@ -21,9 +21,17 @@ test('saved preference survives service-worker recreation', async () => {
 test('invalid input leaves existing persisted preference intact', async () => {
   const service = createSettingsService(memoryStorage());
   await service.save(60);
-  for (const value of [0, 4, 1441, 30.5, NaN, Infinity, '30', null]) {
+  for (const value of [0, 1, 1441, 1.5, 30.5, NaN, Infinity, '30', null]) {
     await assert.rejects(service.save(value), /whole number/);
     assert.equal((await service.read()).idleMinutes, 60);
+  }
+});
+
+test('two-minute minimum and intermediate settings survive saving and worker recreation', async () => {
+  const storage = memoryStorage();
+  for (const minutes of [2, 3, 4, 1440]) {
+    await createSettingsService(storage).save(minutes);
+    assert.equal((await createSettingsService(storage).read()).idleMinutes, minutes);
   }
 });
 

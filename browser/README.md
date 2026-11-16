@@ -22,7 +22,7 @@ After installation or an update, refresh existing HTTP/HTTPS pages. Pages withou
 
 ## Behavior and limits
 
-Automatic cleanup unloads eligible background tabs, preserving the tab strip. Selecting an unloaded tab reloads it normally. The default idle threshold is 30 minutes; it can be set from 5 to 1440 minutes. New observations and browser restarts grant fresh grace. Alarms run about once a minute, so the threshold is not an exact intervention deadline.
+Automatic cleanup unloads eligible background tabs, preserving the tab strip. Selecting an unloaded tab reloads it normally. The default idle threshold is 30 minutes; it can be set from 2 to 1440 minutes. Interaction grace lasts up to five minutes, capped by the configured idle timeout. New observations and browser restarts grant fresh grace. Alarms run about once a minute, so the threshold is not an exact intervention deadline.
 
 Active, pinned, private, audible, loading, recently reused, edited, protected, uninspectable and otherwise uncertain tabs are excluded. Media, frames and detected attached capture/sharing providers also protect a page; an active download vetoes all new unloads. Each scan attempts at most two unloads. A rapid restore doubles that exact host's learned delay, up to 24 hours.
 
@@ -42,7 +42,7 @@ npm run test:browser
 
 This requires a recent Chrome exposing the experimental DevTools `Extensions.loadUnpacked` and `Extensions.triggerAction` commands. The acceptance runner is tested with Chrome 157; its tooling requirement does not raise the extension's Chrome 120 minimum. On another platform or a custom installation, set `CHROME_BIN` to the Chrome executable. The runner uses Node's pipe transport without third-party browser automation packages.
 
-The runner launches a disposable temporary profile, binds fixtures only to `127.0.0.1`, loads the production package, and operates the actual extension popup. It does not connect to the user's Chrome profile or working tabs. It waits for the real five-minute inactivity threshold and real alarm; allow around seven to nine minutes. No production clock, threshold floor, probe or eligibility rule is bypassed.
+The runner launches a disposable temporary profile, binds fixtures only to `127.0.0.1`, loads the production package, and operates the actual extension popup. It does not connect to the user's Chrome profile or working tabs. It waits for the real two-minute inactivity threshold and real alarm; allow around four to six minutes. No production clock, threshold floor, probe or eligibility rule is bypassed.
 
 Evidence is written to `build/browser-acceptance/results.json`, with popup/confirmation screenshots and the test JSON export beside it. Failures return a nonzero exit status and retain the result record. The temporary profile is removed after the run.
 

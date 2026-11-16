@@ -51,7 +51,7 @@ async function openPopup(page) {
   const url = await page.evaluate('location.href');
   await evaluate(`(async()=>{const tab=(await chrome.tabs.query({})).find(tab=>tab.url===${JSON.stringify(url)});await chrome.tabs.update(tab.id,{active:true});await chrome.windows.update(tab.windowId,{focused:true});})()`);
   popup = await browser.popup(extensionId, page);
-  await until(() => popup.evaluate('document.getElementById("protection-feedback").textContent === "Protection controls ready."'),
+  await until(() => popup.evaluate('document.getElementById("protection-feedback").textContent === "" && !document.getElementById("export-history").disabled'),
     { label: 'protection controls' });
   return popup;
 }
@@ -61,8 +61,16 @@ async function command(message) {
   return response;
 }
 async function click(id, outputId, expected) {
-  assert.equal(await popup.evaluate(`document.getElementById(${JSON.stringify(id)}).disabled`), false, `${id} is disabled`);
-  await popup.evaluate(`document.getElementById(${JSON.stringify(id)}).click()`);
+  await until(() => popup.evaluate(`!document.getElementById(${JSON.stringify(id)}).disabled`),
+    { label: `${id} enabled` });
+  await popup.evaluate(`(async () => {
+    const button = document.getElementById(${JSON.stringify(id)});
+    const dialog = document.getElementById('confirmation');
+    const closing = dialog.open && ['cancel-reset', 'confirm-reset'].includes(button.id)
+      ? new Promise(resolve => dialog.addEventListener('close', resolve, { once: true })) : null;
+    button.click();
+    if (closing) await closing;
+  })()`);
   if (outputId) await until(() => popup.evaluate(`document.getElementById(${JSON.stringify(outputId)}).textContent.includes(${JSON.stringify(expected)})`),
     { label: `${id} result` });
 }
@@ -94,10 +102,10 @@ try {
     return { version: status.version, permissions };
   });
   await check('Popup saves threshold and pauses automatic unloading', async () => {
-    await popup.evaluate('document.getElementById("idle").value="5";document.getElementById("settings").requestSubmit()');
+    await popup.evaluate('document.getElementById("idle").value="2";document.getElementById("settings").requestSubmit()');
     await until(() => popup.evaluate('document.getElementById("feedback").textContent.includes("Preference saved")'));
     await click('pause', 'feedback', 'paused');
-    assert.equal((await command({ type: 'status' })).settings.idleMinutes, 5);
+    assert.equal((await command({ type: 'status' })).settings.idleMinutes, 2);
     assert.equal((await command({ type: 'status' })).paused, true);
   });
   await check('Popup layout has a bounded scroll area and no horizontal overflow', async () => {
@@ -160,7 +168,7 @@ try {
     await control.send('ServiceWorker.stopAllWorkers');
     const status = await command({ type: 'status' });
     assert.equal(status.paused, true);
-    assert.equal(status.settings.idleMinutes, 5);
+    assert.equal(status.settings.idleMinutes, 2);
     const after = await session();
     assert.equal(after.tabs[protectedId].protected, true);
     const safeId = (await tabFor(safe)).id;
@@ -182,10 +190,10 @@ try {
   await command({ type: 'setPaused', paused: false });
   await popup.close(); popup = null;
   const countBeforeScan = (await tabs()).length;
-  console.log('Waiting for the real five-minute threshold and one-minute Chrome alarm (up to seven minutes)…');
+  console.log('Waiting for the real two-minute threshold and one-minute Chrome alarm (up to four minutes)…');
   await check('Real alarm unloads an idle safe page without closing or unloading protected fixtures', async () => {
     await until(async () => (await tabFor(safe))?.discarded === true,
-      { timeout: 7 * 60_000, interval: 2000, label: 'natural alarm discard' });
+      { timeout: 4 * 60_000, interval: 2000, label: 'natural alarm discard' });
     const safeId = (await tabFor(safe)).id;
     await until(async () => (await local()).browserHistory?.some(event => event.tabId === safeId && event.action === 'discarded'),
       { label: 'confirmed EcoGuard discard history' });
@@ -225,7 +233,7 @@ try {
     await until(async () => { const tab = await tabFor(safe); return tab?.active && !tab.discarded && tab.status === 'complete'; },
       { label: 'restored fixture' });
     const elapsedMs = Date.now() - started;
-    await until(async () => (await local()).settings.learnedHostDelays.some(host => host.hostname === '127.0.0.1' && host.idleMinutes === 10));
+    await until(async () => (await local()).settings.learnedHostDelays.some(host => host.hostname === '127.0.0.1' && host.idleMinutes === 4));
     assert.equal((await tabs()).filter(tab => tab.url === safe.url).length, 1);
     return { elapsedMs, samples: 1, note: 'One automation-observed reload; not a median benchmark.' };
   });
@@ -279,7 +287,7 @@ try {
     let safeId = (await tabFor(safe)).id;
     safeId = (await evaluate(`chrome.tabs.discard(${safeId})`)).id;
     const list = await command({ type: 'unloadedTabsStatus' });
-    assert.ok(list.tabIds.includes(safeId));
+    assert.ok(list.tabs.some(tab => tab.id === safeId));
     await evaluate(`chrome.tabs.update(${safeId},{active:true})`);
     await until(async () => (await tabFor(safe))?.discarded === false);
     await openPopup(control);
@@ -287,6 +295,10 @@ try {
     assert.equal(skipped.skipped, 1);
     safeId = (await evaluate(`chrome.tabs.discard(${safeId})`)).id;
     await openPopup(control);
+    await until(() => popup.evaluate(`!!document.querySelector('#unloaded-tabs input[value="${safeId}"]')`),
+      { label: 'unloaded tab checkbox' });
+    assert.equal(await popup.evaluate('document.getElementById("close-unloaded").disabled'), true);
+    await popup.evaluate(`document.querySelector('#unloaded-tabs input[value="${safeId}"]').click()`);
     await click('close-unloaded', 'unloaded-feedback', 'Closed 1 unloaded tab');
     assert.equal(await tabFor(safe), undefined);
     assert.ok(await tabFor(pinned));

@@ -255,7 +255,7 @@ function managementFixture() {
 test('popup protection controls submit bound targets and retain inherited site explanations', async () => {
   const state = managementFixture();
   const p = await popup(async message => {
-    if (message.type === 'unloadedTabsStatus') return { ok: true, tabIds: [] };
+    if (message.type === 'unloadedTabsStatus') return { ok: true, tabs: [] };
     if (message.type === 'setTabProtection') state.currentTab.protected = message.protected;
     if (message.type === 'setSiteProtection') {
       state.protectedHosts = message.protected ? [...state.protectedHosts, message.hostname]
@@ -283,7 +283,7 @@ test('popup protection controls submit bound targets and retain inherited site e
 test('popup restore uses the displayed selection, refreshes counts and explains partial focus success', async () => {
   const state = managementFixture();
   const p = await popup(async message => {
-    if (message.type === 'unloadedTabsStatus') return { ok: true, tabIds: state.restoreTarget ? [2] : [] };
+    if (message.type === 'unloadedTabsStatus') return { ok: true, tabs: state.restoreTarget ? [{ id: 2, title: 'Other tab', url: 'https://other.example/' }] : [] };
     assert.equal(message.type, 'restoreLastUnloaded');
     state.restoreTarget = null;
     return { ok: true, restored: true, focusFailed: true };
@@ -293,12 +293,12 @@ test('popup restore uses the displayed selection, refreshes counts and explains 
   assert.deepEqual(p.requests.find(message => message.type === 'restoreLastUnloaded').target,
     { tabId: 2, hostname: 'other.example', discardedAt: 0 });
   assert.equal(p.element('restore-last').disabled, true);
-  assert.equal(p.element('close-unloaded').textContent, 'Close unloaded tabs (0)');
+  assert.equal(p.element('close-unloaded').textContent, 'Close selected (0)');
   assert.match(p.element('restore-feedback').textContent, /could not be focused/);
 });
 
 test('popup disables unavailable controls while allowing protected-site management on browser pages', async () => {
-  const p = await popup(async () => ({ ok: true, tabIds: [] }), {
+  const p = await popup(async () => ({ ok: true, tabs: [] }), {
     managementStatus: async () => ({ ok: true, currentTab: null, protectedHosts: ['example.org'], restoreTarget: null })
   });
   for (const id of ['protect-tab', 'protect-site', 'restore-last']) assert.equal(p.element(id).disabled, true);
@@ -310,7 +310,7 @@ test('popup disables unavailable controls while allowing protected-site manageme
 test('popup blocks duplicate management clicks and reports action errors without changing protection', async () => {
   const state = managementFixture();
   let finish;
-  const p = await popup(message => message.type === 'unloadedTabsStatus' ? { ok: true, tabIds: [] }
+  const p = await popup(message => message.type === 'unloadedTabsStatus' ? { ok: true, tabs: [] }
     : new Promise(resolve => { finish = resolve; }), {
     managementStatus: async () => ({ ok: true, ...structuredClone(state) })
   });
@@ -326,7 +326,7 @@ test('popup blocks duplicate management clicks and reports action errors without
 });
 
 test('failed context discovery keeps controls disabled with a useful error', async () => {
-  const p = await popup(async () => ({ ok: true, tabIds: [] }), {
+  const p = await popup(async () => ({ ok: true, tabs: [] }), {
     managementStatus: async () => ({ ok: false, error: 'Cannot inspect the current tab. Reopen the popup.' })
   });
   assert.match(p.element('protection-feedback').textContent, /Cannot inspect/);

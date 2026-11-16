@@ -105,6 +105,35 @@ test('probe interaction grace accepts the exact boundary and rejects unknown tim
   }
 });
 
+test('two-minute timeout caps both interaction checks while retaining safety exclusions', () => {
+  const input = { settings: { idleMinutes: 2 }, activity: { ...activity,
+    lastActiveAt: now - 2 * MINUTE_MS, lastInteractionAt: now - 2 * MINUTE_MS },
+    safety: { ...safety, lastInteractionAt: now - 2 * MINUTE_MS } };
+  assert.equal(evaluate(input).eligible, true);
+  assert.equal(evaluate({ ...input, activity: { ...input.activity,
+    lastActiveAt: input.activity.lastActiveAt + 1 } }).reason, 'recently-active');
+  assert.equal(evaluate({ ...input, activity: { ...input.activity,
+    lastInteractionAt: input.activity.lastInteractionAt + 1 } }).reason, 'recent-interaction');
+  assert.equal(evaluate({ ...input, safety: { ...input.safety,
+    lastInteractionAt: input.safety.lastInteractionAt + 1 } }).reason, 'recent-interaction');
+  assert.equal(evaluate({ ...input, safety: { ...input.safety, edited: true } }).reason, 'edited-page');
+});
+
+test('rapid restore at the two-minute setting retains the learned four-minute delay', async () => {
+  const config = feedback({ settings: { idleMinutes: 2 } }).settings;
+  assert.deepEqual(config.learnedHostDelays, [{ hostname: 'example.org', idleMinutes: 4, updatedAt: now }]);
+  const data = { settings: config };
+  const service = createSettingsService({ get: async () => structuredClone(data),
+    set: async values => Object.assign(data, structuredClone(values)) });
+  await service.save(2);
+  const saved = await service.read();
+  assert.deepEqual(saved.learnedHostDelays, config.learnedHostDelays);
+  assert.equal(evaluate({ settings: saved, activity: { ...activity,
+    lastActiveAt: now - 4 * MINUTE_MS + 1 } }).reason, 'recently-active');
+  assert.equal(evaluate({ settings: saved, activity: { ...activity,
+    lastActiveAt: now - 4 * MINUTE_MS } }).eligible, true);
+});
+
 test('rapid restore doubles the effective threshold through the exact two-minute boundary', () => {
   for (const age of [0, RESTORE_FEEDBACK_MS - 1, RESTORE_FEEDBACK_MS]) {
     const result = feedback({ discard: { ...discard, discardedAt: now - age } });
@@ -155,7 +184,7 @@ test('learned delays affect exact hosts, never shorten the base and preserve tim
 
 test('learned rules normalize names, reject corruption and keep the newest duplicate', () => {
   assert.deepEqual(normalizeLearnedHostDelays([
-    null, {}, { hostname: 'bad.org', idleMinutes: 4, updatedAt: 0 },
+    null, {}, { hostname: 'bad.org', idleMinutes: 1, updatedAt: 0 },
     { hostname: 'bad.org', idleMinutes: 1441, updatedAt: 0 },
     { hostname: 'bad.org', idleMinutes: 30.5, updatedAt: 0 },
     { hostname: 'bad.org', idleMinutes: 30, updatedAt: NaN },

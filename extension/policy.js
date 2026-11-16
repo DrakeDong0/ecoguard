@@ -13,6 +13,10 @@ function observedTimestamp(value, now) {
   return Number.isFinite(value) && value >= 0 && value <= now;
 }
 
+function interactionGrace(settings) {
+  return Math.min(INTERACTION_GRACE_MS, normalizeSettings(settings).idleMinutes * MINUTE_MS);
+}
+
 /**
  * Pure first-stage filter. Activity timestamps and `now` are epoch milliseconds.
  * A candidate still needs the remaining safety/reuse checks before discarding.
@@ -51,7 +55,7 @@ export function evaluateBasicEligibility(input = {}) {
   if (!observedTimestamp(activity?.lastActiveAt, now)) return reject('unknown-activity');
   if (activity.lastInteractionAt !== undefined) {
     if (!observedTimestamp(activity.lastInteractionAt, now)) return reject('unknown-activity');
-    if (now - activity.lastInteractionAt < INTERACTION_GRACE_MS) return reject('recent-interaction');
+    if (now - activity.lastInteractionAt < interactionGrace(config)) return reject('recent-interaction');
   }
   const idleForMs = now - activity.lastActiveAt;
   const learned = config.learnedHostDelays.find(entry => entry.hostname === hostname);
@@ -104,7 +108,7 @@ export function evaluateEligibility(input = {}) {
     if (safety[field] !== false) return reject('unknown-safety');
   }
   if (!observedTimestamp(safety.lastInteractionAt, now)) return reject('unknown-interaction');
-  if (now - safety.lastInteractionAt < INTERACTION_GRACE_MS) return reject('recent-interaction');
+  if (now - safety.lastInteractionAt < interactionGrace(input.settings)) return reject('recent-interaction');
   return {
     eligible: true, reason: 'eligible', hostname: basic.hostname,
     idleForMs: basic.idleForMs, thresholdMs: basic.thresholdMs
