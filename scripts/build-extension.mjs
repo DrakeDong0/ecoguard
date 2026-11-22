@@ -7,7 +7,7 @@ const destination = path.join(root, 'build', 'extension');
 await rm(destination, { recursive: true, force: true });
 await mkdir(destination, { recursive: true });
 for (const file of await readdir(extension, { withFileTypes: true })) {
-  if (file.isFile() && /\.(json|js|html|css)$/.test(file.name)) {
+  if (file.isFile() && /\.(json|js|html|css|png)$/.test(file.name)) {
     await cp(path.join(extension, file.name), path.join(destination, file.name));
   }
 }

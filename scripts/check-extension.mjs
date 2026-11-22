@@ -24,6 +24,18 @@ export async function checkExtension() {
     assert.ok(full.startsWith(extension + path.sep), 'Manifest path must remain inside extension');
     assert.ok((await stat(full)).isFile(), `Missing manifest asset: ${file}`);
   }
+  for (const icons of [manifest.icons, manifest.action.default_icon]) {
+    for (const size of [16, 24, 32, 48, 128]) {
+      const file = icons?.[size];
+      assert.equal(typeof file, 'string', `Missing ${size}px extension icon`);
+      const full = path.resolve(extension, file);
+      assert.ok(full.startsWith(extension + path.sep), 'Icon paths must remain inside extension');
+      const png = await readFile(full);
+      assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `Invalid PNG icon: ${file}`);
+      assert.equal(png.readUInt32BE(16), size, `Wrong icon width: ${file}`);
+      assert.equal(png.readUInt32BE(20), size, `Wrong icon height: ${file}`);
+    }
+  }
   const popup = await readFile(path.join(extension, manifest.action.default_popup), 'utf8');
   for (const match of popup.matchAll(/(?:src|href)="([^"]+)"/g)) {
     const full = path.resolve(extension, match[1]);

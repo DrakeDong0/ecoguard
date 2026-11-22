@@ -18,7 +18,7 @@ files = sorted(p for p in source.iterdir() if p.is_file())
 assert any(p.name == 'manifest.json' for p in files)
 with zipfile.ZipFile(target, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
     for file in files:
-        assert file.suffix in {'.js', '.json', '.html', '.css'}
+        assert file.suffix in {'.js', '.json', '.html', '.css', '.png'}
         entry = zipfile.ZipInfo(file.name, (2020, 1, 1, 0, 0, 0))
         entry.create_system = 3
         entry.external_attr = 0o100644 << 16
