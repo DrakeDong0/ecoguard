@@ -27,6 +27,13 @@ export function hostnameFromUrl(value) {
   } catch { return null; }
 }
 
+// Match browser-owned blank pages exactly; titles and empty-looking web pages
+// do not establish that a tab is disposable.
+export function isBlankTabUrl(value) {
+  return ['about:blank', 'chrome://newtab/', 'chrome://newtab',
+    'chrome://new-tab-page/', 'chrome://new-tab-page'].includes(value);
+}
+
 export function hostnameMatches(hostname, rule) {
   const host = normalizeHostname(hostname);
   const normalizedRule = normalizeHostname(rule);

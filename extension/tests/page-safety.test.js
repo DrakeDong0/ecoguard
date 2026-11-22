@@ -165,15 +165,13 @@ test('attached streams protect even paused media, and reset cannot remove that p
   assert.equal(decision(await p.client().inspect(tab), p.time).reason, 'capturing');
 });
 
-test('embedded frames/plugins protect without reading their documents, including shadow trees', async () => {
+test('embedded frames/plugins allow unloading without reading their documents, including shadow trees', async () => {
   for (const tag of ['iframe', 'frame', 'object', 'embed']) {
     const frame = element(tag);
     Object.defineProperty(frame, 'contentDocument', { get() { throw new Error('Do not inspect frames'); } });
     const p = page({ nodes: [element('custom-host', { shadowRoot: root([frame]) })] });
     p.time += 10 * MINUTE_MS;
-    assert.equal(decision(await p.client().inspect(tab), p.time).reason, 'embedded-frame');
-    p.reset();
-    assert.equal(p.inspect().hasEmbeddedFrame, true);
+    assert.equal(decision(await p.client().inspect(tab), p.time).eligible, true);
   }
 });
 
@@ -233,7 +231,7 @@ test('probe output contains only safety metadata, with no field contents or page
   p.emit('input');
   assert.deepEqual(Object.keys(p.inspect()).sort(), [
     'inspected', 'url', 'checkedAt', 'lastInteractionAt', 'edited', 'playingMedia',
-    'hasEmbeddedFrame', 'capturing', 'sharing'
+    'capturing', 'sharing'
   ].sort());
 });
 
@@ -262,7 +260,7 @@ test('client rejects malformed, mismatched, stale, cached and future observation
     { ...valid, checkedAt: at - 1 }, { ...valid, checkedAt: at + 1 },
     { ...valid, checkedAt: NaN }, { ...valid, lastInteractionAt: -1 },
     { ...valid, lastInteractionAt: at + 1 }];
-  for (const field of ['edited', 'playingMedia', 'hasEmbeddedFrame', 'capturing', 'sharing']) {
+  for (const field of ['edited', 'playingMedia', 'capturing', 'sharing']) {
     invalid.push({ ...valid, [field]: undefined }, { ...valid, [field]: 'false' });
   }
   for (const response of invalid) assert.equal((await check(response)).inspected, false);

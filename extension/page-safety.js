@@ -44,7 +44,6 @@
         return { inspected: false, reason: 'uninspectable-page' };
       }
       let playingMedia = false;
-      let hasEmbeddedFrame = false;
       let capturing = false;
       let sharing = false;
       const roots = [document];
@@ -57,9 +56,6 @@
         for (const node of roots.pop().querySelectorAll('*')) {
           if (++nodeCount > 20_000) throw new Error('Inspection limit');
           if (node.shadowRoot) roots.push(node.shadowRoot);
-          if (['iframe', 'frame', 'object', 'embed'].includes(node.localName)) {
-            hasEmbeddedFrame = true; // Do not enter or read embedded documents.
-          }
           if (node.localName !== 'audio' && node.localName !== 'video') continue;
           if (typeof node.paused !== 'boolean' || typeof node.ended !== 'boolean') {
             throw new Error('Unknown media state');
@@ -75,7 +71,7 @@
       }
       return {
         inspected: true, url, checkedAt, lastInteractionAt, edited,
-        playingMedia, hasEmbeddedFrame, capturing, sharing
+        playingMedia, capturing, sharing
       };
     } catch {
       return { inspected: false, reason: 'inspection-failed' };

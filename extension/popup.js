@@ -2,6 +2,17 @@ import { createUnloadedTabsService } from './unloaded-tabs.js';
 
 const form = document.getElementById('settings');
 const idle = document.getElementById('idle');
+const aggressive = document.getElementById('aggressive');
+
+function updateIdleRange() {
+  idle.min = aggressive.checked ? '1' : '2';
+  document.getElementById('idle-range').textContent = `${idle.min}–1440 minutes.`;
+}
+aggressive.addEventListener('change', () => {
+  if (aggressive.checked) idle.value = 1;
+  else if (Number(idle.value) < 2) idle.value = 2;
+  updateIdleRange();
+});
 const save = document.getElementById('save');
 const feedback = document.getElementById('feedback');
 const pause = document.getElementById('pause');
@@ -59,23 +70,70 @@ checkUnloading.addEventListener('click', async () => {
     'inspection-failed': 'Page safety check unavailable — refresh this page',
     'download-in-progress': 'A download is still in progress',
     'unknown-downloads': 'Cannot read download status', 'edited-page': 'Page marked edited',
-    'playing-media': 'Media is playing', 'embedded-frame': 'Embedded frame detected',
+    'playing-media': 'Media is playing',
     capturing: 'Media capture detected', sharing: 'Media sharing detected',
     'manager-paused': 'Automatic unloading is paused',
-    eligible: 'Eligible now; waiting for the next scan (at most 2 unloads per scan)'
+    'idle-blank-tab': 'Idle empty tab — flagged for cleanup',
+    'loading-or-unknown': 'Still loading or navigating',
+    'unknown-activity': 'Waiting for a fresh idle observation',
+    eligible: 'Eligible now; waiting for the next scan'
   };
   try {
     const result = await request({ type: 'diagnosticsStatus' });
     output.textContent = result.lastScanAt
       ? `Last scan: ${new Date(result.lastScanAt).toLocaleTimeString()}.`
       : 'No scan has run in this browser session yet.';
+    output.textContent += ` Up to ${result.maxUnloadsPerScan ?? 2} unloads per scan.`;
     if (result.lastError) output.textContent += ` Worker error: ${result.lastError}`;
     if (result.downloadsInProgress === true) output.textContent += ' An active download blocks all automatic unloading.';
     for (const tab of result.tabs) {
       const row = document.createElement('li');
+      if (tab.blank) row.className = 'blank-tab';
       const idleTime = tab.idleSeconds === null ? 'unknown idle time' : `${Math.floor(tab.idleSeconds / 60)}m ${tab.idleSeconds % 60}s idle`;
-      row.textContent = `${tab.title}: ${reasons[tab.reason] ?? tab.reason}. ${idleTime}; effective timeout ${tab.effectiveIdleMinutes} min.`;
-      if (tab.probeReason) row.textContent += ` Safety: ${reasons[tab.probeReason] ?? tab.probeReason}.`;
+      const title = document.createElement('strong');
+      title.className = 'diagnostic-title';
+      const tabTitle = tab.title?.trim();
+      title.textContent = (/^https?:\/\//i.test(tabTitle) ? tab.hostname : tabTitle)
+        || tab.hostname || (tab.blank ? 'Empty tab' : 'Untitled tab');
+      if (tab.blank) {
+        const badge = document.createElement('span');
+        badge.className = 'blank-tab-badge';
+        badge.textContent = 'Empty tab';
+        row.append(badge);
+      }
+      const reason = document.createElement('p');
+      reason.className = 'diagnostic-reason';
+      reason.textContent = reasons[tab.reason] ?? tab.reason;
+      const timing = document.createElement('p');
+      timing.className = 'diagnostic-timing';
+      timing.textContent = `${idleTime} · effective timeout ${tab.effectiveIdleMinutes} min`;
+      row.append(title, reason, timing);
+      if (tab.probeReason) {
+        const safety = document.createElement('p');
+        safety.className = 'diagnostic-safety';
+        safety.textContent = `Safety: ${reasons[tab.probeReason] ?? tab.probeReason}.`;
+        row.append(safety);
+      }
+      if (tab.blank && tab.canClose) {
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'close-blank-tab';
+        close.textContent = 'Close empty tab';
+        close.setAttribute('aria-label', `Close empty tab: ${tab.title}`);
+        close.addEventListener('click', async () => {
+          if (close.disabled || dataBusy || pendingConfirmation) return;
+          close.disabled = true;
+          try {
+            await request({ type: 'closeBlankTab', tabId: tab.id, expectedUrl: tab.url });
+            reason.textContent = 'Empty tab closed.';
+            close.textContent = 'Closed';
+          } catch (error) {
+            reason.textContent = error.message;
+            close.textContent = 'Check tabs again';
+          }
+        });
+        row.append(close);
+      }
       list.append(row);
     }
   } catch (error) { output.textContent = error.message; }
@@ -88,7 +146,11 @@ async function request(message) {
   try {
     const response = await chrome.runtime.sendMessage(message);
     if (!response?.ok) throw new Error(response?.error ?? 'EcoGuard did not respond. Reload the extension.');
-    if (response.settings) idle.value = response.settings.idleMinutes;
+    if (response.settings) {
+      idle.value = response.settings.idleMinutes;
+      aggressive.checked = response.settings.aggressive === true;
+      updateIdleRange();
+    }
     if (response.version) document.getElementById('version').textContent = response.version;
     return response;
   } finally {
@@ -102,7 +164,7 @@ form.addEventListener('submit', async event => {
   if (!form.reportValidity()) return;
   save.disabled = true;
   try {
-    await request({ type: 'saveSettings', idleMinutes: Number(idle.value) });
+    await request({ type: 'saveSettings', idleMinutes: Number(idle.value), aggressive: aggressive.checked === true });
     feedback.textContent = 'Preference saved on this device.';
   } catch (error) { feedback.textContent = error.message; }
   finally { save.disabled = dataBusy || !!pendingConfirmation || !statusReady; }
@@ -291,7 +353,9 @@ function updateManagementButtons() {
 
 function renderManagement() {
   const tab = management.currentTab;
-  document.getElementById('current-site').textContent = tab?.hostname ?? 'Open an HTTP or HTTPS page to protect a tab or site.';
+  const currentSite = document.getElementById('current-site');
+  currentSite.textContent = tab?.hostname ?? '';
+  currentSite.hidden = !tab;
   protectTab.textContent = tab?.protected ? 'Unprotect this tab' : 'Protect this tab';
   protectSite.textContent = tab && management.protectedHosts.includes(tab.hostname)
     ? 'This site is protected' : 'Protect this site';
@@ -305,7 +369,6 @@ function renderManagement() {
   if (safety?.inspected === true) {
     if (safety.edited) pageStates.push('Edited page protection is active.');
     if (safety.playingMedia) pageStates.push('Playing media is protected.');
-    if (safety.hasEmbeddedFrame) pageStates.push('Embedded content is protected.');
     if (safety.capturing || safety.sharing) pageStates.push('Detected capture/sharing is protected.');
   } else pageStates.push('Page safety is unavailable. Refresh the page and reopen EcoGuard; uncertain pages stay protected.');
   document.getElementById('edit-state').textContent = pageStates.join(' ');
@@ -390,6 +453,7 @@ function updateDataButtons() {
 function updateAllButtons() {
   const blocked = dataBusy || !!pendingConfirmation || !statusReady;
   idle.disabled = blocked;
+  aggressive.disabled = blocked;
   save.disabled = blocked;
   pause.disabled = blocked;
   updateUnloadedControls();
@@ -448,12 +512,12 @@ clearHistory.addEventListener('click', () => confirmReset(clearHistory, { type: 
   'Delete EcoGuard history on this device? Settings, protections, learned delays and available restore records stay unchanged. Export history first if you want a copy.',
   'History cleared. Other settings and protections were preserved.'));
 resetLearning.addEventListener('click', () => confirmReset(resetLearning, { type: 'resetLearning' },
-  'Clear all learned site delays? Your inactivity setting, protections and history stay unchanged. Future rapid restores can teach EcoGuard new delays.',
+  'Clear all learned site delays? Your inactivity setting, protections and history stay unchanged. Rapid restores teach new delays when aggressive unloading is off.',
   'Learned delays reset. Other settings and history were preserved.'));
 resetLocal.addEventListener('click', () => confirmReset(resetLocal, { type: 'resetLocalData' },
-  'Reset all EcoGuard data? This clears history, learned delays, tab protections and restore records, restores the 30-minute threshold and default protected sites, and pauses automatic unloading. Existing tabs and page edit flags stay unchanged. Export history first if you want a copy.',
+  'Reset all EcoGuard data? This clears history, learned delays, tab protections and restore records, restores standard unloading, the 30-minute threshold and default protected sites, and pauses automatic unloading. Existing tabs and page edit flags stay unchanged. Export history first if you want a copy.',
   'EcoGuard data reset to defaults. Automatic unloading is paused; resume when ready.'));
 resetEdits.addEventListener('click', () => confirmReset(resetEdits,
   { type: 'resetPageEdits', tabId: management?.currentTab?.tabId, expectedUrl: management?.currentTab?.url },
-  `Clear edit protection for ${management?.currentTab?.hostname}? Save your work first. This does not save or erase page content. Further edits protect the page again. Interaction grace lasts up to five minutes, capped by your idle timeout; all other safety checks still apply.`,
+  `Clear edit protection for ${management?.currentTab?.hostname}? Save your work first. This does not save or erase page content. Further edits protect the page again. Interaction grace lasts up to five minutes (30 seconds in aggressive mode), capped by your idle timeout; all other safety checks still apply.`,
   'Edit protection cleared. Interaction grace and all other protections still apply.', protectionFeedback));

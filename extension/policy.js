@@ -1,4 +1,4 @@
-import { hostnameFromUrl, hostnameMatches, normalizeHostname } from './hostname.js';
+import { hostnameFromUrl, hostnameMatches, normalizeHostname, isBlankTabUrl } from './hostname.js';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.js';
 import { MAX_IDLE_MINUTES, normalizeLearnedHostDelays } from './learning.js';
 
@@ -14,7 +14,33 @@ function observedTimestamp(value, now) {
 }
 
 function interactionGrace(settings) {
-  return Math.min(INTERACTION_GRACE_MS, normalizeSettings(settings).idleMinutes * MINUTE_MS);
+  const config = normalizeSettings(settings);
+  return Math.min(config.aggressive ? 30_000 : INTERACTION_GRACE_MS, config.idleMinutes * MINUTE_MS);
+}
+
+export function evaluateBlankTabEligibility({ tab, activity, settings, now } = {}) {
+  const reject = reason => ({ eligible: false, reason });
+  if (!observedTimestamp(now, now)) return reject('invalid-clock');
+  if (!Number.isInteger(tab?.id) || tab.id < 0 || !isBlankTabUrl(tab.url)) return reject('unsupported-url');
+  for (const [field, reason] of [['active', 'active-tab'], ['pinned', 'pinned-tab'],
+    ['incognito', 'private-tab'], ['audible', 'audible-tab']]) {
+    if (tab[field] !== false) return reject(tab[field] === true ? reason : 'unknown-tab-state');
+  }
+  if (tab.status !== 'complete' || tab.pendingUrl) return reject('loading-or-unknown');
+  if (activity?.protected === true) return reject('protected-tab');
+  if (activity?.protected !== false || activity.url !== tab.url || activity.windowId !== tab.windowId ||
+      !observedTimestamp(activity.lastActiveAt, now)) return reject('unknown-activity');
+  const thresholdMs = normalizeSettings(settings).idleMinutes * MINUTE_MS;
+  const idleForMs = now - activity.lastActiveAt;
+  if (idleForMs < thresholdMs) return reject('recently-active');
+  return { eligible: true, reason: 'idle-blank-tab', idleForMs, thresholdMs };
+}
+
+export function effectiveIdleMinutes(settings, hostname) {
+  const config = normalizeSettings(settings);
+  if (config.aggressive) return config.idleMinutes;
+  const learned = config.learnedHostDelays.find(entry => entry.hostname === hostname);
+  return Math.max(config.idleMinutes, learned?.idleMinutes ?? 0);
 }
 
 /**
@@ -58,8 +84,7 @@ export function evaluateBasicEligibility(input = {}) {
     if (now - activity.lastInteractionAt < interactionGrace(config)) return reject('recent-interaction');
   }
   const idleForMs = now - activity.lastActiveAt;
-  const learned = config.learnedHostDelays.find(entry => entry.hostname === hostname);
-  const thresholdMs = Math.max(config.idleMinutes, learned?.idleMinutes ?? 0) * MINUTE_MS;
+  const thresholdMs = effectiveIdleMinutes(config, hostname) * MINUTE_MS;
   if (idleForMs < thresholdMs) return reject('recently-active');
 
   return {
@@ -91,7 +116,7 @@ export function evaluateEligibility(input = {}) {
   const { tab, activity, now, safety, downloadsInProgress } = input;
   const activations = pruneRecentActivations(activity.recentActivations, now);
   if (activations === null) return reject('unknown-reuse');
-  if (activations.length >= FREQUENT_USE_COUNT) return reject('frequent-use');
+  if (!normalizeSettings(input.settings).aggressive && activations.length >= FREQUENT_USE_COUNT) return reject('frequent-use');
   if (downloadsInProgress !== false) {
     return reject(downloadsInProgress === true ? 'download-in-progress' : 'unknown-downloads');
   }
@@ -102,7 +127,7 @@ export function evaluateEligibility(input = {}) {
   }
   for (const [field, reason] of [
     ['edited', 'edited-page'], ['playingMedia', 'playing-media'],
-    ['hasEmbeddedFrame', 'embedded-frame'], ['capturing', 'capturing'], ['sharing', 'sharing']
+    ['capturing', 'capturing'], ['sharing', 'sharing']
   ]) {
     if (safety[field] === true) return reject(reason);
     if (safety[field] !== false) return reject('unknown-safety');
@@ -132,6 +157,7 @@ export function applyRestoreFeedback(input = {}) {
   if (tab?.id !== discard.tabId || tab.active !== true || tab.discarded !== false ||
       hostnameFromUrl(tab.url) !== hostname) return unchanged('unmatched-restore');
   if (now - discard.discardedAt > RESTORE_FEEDBACK_MS) return unchanged('late-restore');
+  if (config.aggressive) return unchanged('aggressive-mode');
   const previous = config.learnedHostDelays.find(entry => entry.hostname === hostname);
   const idleMinutes = Math.min(MAX_IDLE_MINUTES,
     Math.max(config.idleMinutes, previous?.idleMinutes ?? 0) * 2);

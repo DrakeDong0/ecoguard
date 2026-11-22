@@ -3,15 +3,16 @@ import { normalizeLearnedHostDelays, MIN_IDLE_MINUTES, MAX_IDLE_MINUTES } from '
 
 export const VERSION = '0.1.2';
 export const DEFAULT_SETTINGS = Object.freeze({
-  schemaVersion: 1, idleMinutes: 30, protectedHosts: DEFAULT_PROTECTED_HOSTS,
+  schemaVersion: 1, idleMinutes: 30, aggressive: false, protectedHosts: DEFAULT_PROTECTED_HOSTS,
   learnedHostDelays: Object.freeze([])
 });
 
 export function normalizeSettings(value) {
   const minutes = value?.idleMinutes;
+  const aggressive = value?.aggressive === true;
   return {
-    schemaVersion: 1,
-    idleMinutes: Number.isInteger(minutes) && minutes >= MIN_IDLE_MINUTES && minutes <= MAX_IDLE_MINUTES
+    schemaVersion: 1, aggressive,
+    idleMinutes: Number.isInteger(minutes) && minutes >= (aggressive ? 1 : MIN_IDLE_MINUTES) && minutes <= MAX_IDLE_MINUTES
       ? minutes : DEFAULT_SETTINGS.idleMinutes,
     protectedHosts: normalizeProtectedHosts(value?.protectedHosts),
     learnedHostDelays: normalizeLearnedHostDelays(value?.learnedHostDelays)
@@ -36,12 +37,16 @@ export function createSettingsService(storage) {
       const saved = await storage.get('settings');
       return normalizeSettings(saved.settings);
     }),
-    save: idleMinutes => serial(async () => {
-      if (!Number.isInteger(idleMinutes) || idleMinutes < MIN_IDLE_MINUTES || idleMinutes > MAX_IDLE_MINUTES) {
-        throw new Error(`Choose a whole number from ${MIN_IDLE_MINUTES} to ${MAX_IDLE_MINUTES} minutes.`);
-      }
+    save: (idleMinutes, aggressive) => serial(async () => {
+      if (aggressive !== undefined && typeof aggressive !== 'boolean') throw new Error('Invalid unloading mode.');
       const saved = await storage.get('settings');
-      const settings = normalizeSettings({ ...normalizeSettings(saved.settings), idleMinutes });
+      const previous = normalizeSettings(saved.settings);
+      const enabled = aggressive ?? previous.aggressive;
+      const minimum = enabled ? 1 : MIN_IDLE_MINUTES;
+      if (!Number.isInteger(idleMinutes) || idleMinutes < minimum || idleMinutes > MAX_IDLE_MINUTES) {
+        throw new Error(`Choose a whole number from ${minimum} to ${MAX_IDLE_MINUTES} minutes.`);
+      }
+      const settings = normalizeSettings({ ...previous, idleMinutes, aggressive: enabled });
       await storage.set({ settings });
       return settings;
     })

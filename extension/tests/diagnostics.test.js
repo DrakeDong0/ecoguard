@@ -59,7 +59,10 @@ test('diagnostic messages are limited to the actual popup and explain scan failu
   await p.element('check-unloading').listeners.click();
   assert.match(p.element('unloading-status').textContent, /No scan has run/);
   assert.match(p.element('unloading-status').textContent, /Storage unavailable/);
-  assert.match(p.element('unloading-reasons').children[0].textContent, /Read-only allocation.*download.*7m 0s idle.*2 min/);
+  const [title, reason, timing] = p.element('unloading-reasons').children[0].children;
+  assert.equal(title.textContent, 'Read-only allocation');
+  assert.match(reason.textContent, /download/);
+  assert.match(timing.textContent, /7m 0s idle.*2 min/);
   assert.equal(p.element('check-unloading').disabled, false);
   assert.equal(p.requests.some(m => m.type === 'closeUnloadedTabs'), false);
 });

@@ -280,7 +280,7 @@ test('background gates all data controls to the popup and routes confirmed reset
   assert.equal((await bg.send({ type: 'exportHistory' })).eventCount, 0);
   b.chrome.tabs.sendMessage = async (id, message) => ({
     inspected: true, url: message.expectedUrl, checkedAt: b.clock.at, lastInteractionAt: b.clock.at,
-    edited: false, playingMedia: false, hasEmbeddedFrame: false, capturing: false, sharing: false,
+    edited: false, playingMedia: false, capturing: false, sharing: false,
     ...(message.type === 'resetPageEdits' ? { reset: true } : {})
   });
   assert.equal((await bg.send(messages[4])).reset, true);

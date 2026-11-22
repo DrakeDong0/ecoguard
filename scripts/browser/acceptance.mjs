@@ -143,7 +143,7 @@ try {
   await command({ type: 'setTabProtection', tabId: downloadCandidateId,
     expectedUrl: downloadCandidate.url, protected: true });
   await evaluate(`chrome.tabs.update(${pinnedId},{pinned:true})`);
-  await check('Trusted edits, actual media and embedded frames are reported by the content script', async () => {
+  await check('Trusted edits and actual media protect pages while embedded frames remain inspectable', async () => {
     await openPopup(edited);
     const inspected = (await command({ type: 'managementStatus' })).currentTab;
     assert.equal(inspected.url, edited.url);
@@ -159,7 +159,9 @@ try {
     await openPopup(media);
     assert.equal((await command({ type: 'managementStatus' })).currentTab.safety.playingMedia, true);
     await openPopup(framed);
-    assert.equal((await command({ type: 'managementStatus' })).currentTab.safety.hasEmbeddedFrame, true);
+    const safety = (await command({ type: 'managementStatus' })).currentTab.safety;
+    assert.equal(safety.inspected, true);
+    assert.equal(safety.hasEmbeddedFrame, undefined);
   });
   await openPopup(control);
   await check('Service worker shutdown preserves pause, preferences and tab protection', async () => {
@@ -191,21 +193,24 @@ try {
   await popup.close(); popup = null;
   const countBeforeScan = (await tabs()).length;
   console.log('Waiting for the real two-minute threshold and one-minute Chrome alarm (up to four minutes)…');
-  await check('Real alarm unloads an idle safe page without closing or unloading protected fixtures', async () => {
-    await until(async () => (await tabFor(safe))?.discarded === true,
+  await check('Real alarm unloads idle safe and framed pages while retaining protected fixtures', async () => {
+    await until(async () => (await tabFor(safe))?.discarded === true && (await tabFor(framed))?.discarded === true,
       { timeout: 4 * 60_000, interval: 2000, label: 'natural alarm discard' });
-    const safeId = (await tabFor(safe)).id;
-    await until(async () => (await local()).browserHistory?.some(event => event.tabId === safeId && event.action === 'discarded'),
+    const eligibleIds = [(await tabFor(safe)).id, (await tabFor(framed)).id];
+    await until(async () => {
+      const history = (await local()).browserHistory;
+      return eligibleIds.every(id => history?.some(event => event.tabId === id && event.action === 'discarded'));
+    },
       { label: 'confirmed EcoGuard discard history' });
     const snapshot = await tabs();
     assert.equal(snapshot.length, countBeforeScan);
-    for (const page of [edited, media, framed, pinned, protectedTab, downloadCandidate, control, secondControl]) {
+    for (const page of [edited, media, pinned, protectedTab, downloadCandidate, control, secondControl]) {
       assert.equal(snapshot.find(tab => tab.url === page.url)?.discarded, false, page.url);
     }
     const history = (await local()).browserHistory;
-    assert.equal(history.filter(event => event.action === 'discarded').length, 1);
-    report.unwantedInterventions = { count: 0, protectedFixtures: 8 };
-    return { discarded: 1, retainedTabCount: snapshot.length, history };
+    assert.equal(history.filter(event => event.action === 'discarded').length, 2);
+    report.unwantedInterventions = { count: 0, protectedFixtures: 7 };
+    return { discarded: 2, retainedTabCount: snapshot.length, history };
   });
   await evaluate(`chrome.windows.remove(${secondWindow.id})`);
   await openPopup(control);

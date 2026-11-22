@@ -14,13 +14,15 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message?.type === 'status') {
     operation = worker.status();
   } else if (message?.type === 'saveSettings') {
-    operation = worker.saveSettings(message.idleMinutes);
+    operation = worker.saveSettings(message.idleMinutes, message.aggressive);
   } else if (message?.type === 'setPaused') {
     operation = worker.setPaused(message.paused);
   } else if (message?.type === 'managementStatus') {
     operation = worker.managementStatus();
   } else if (message?.type === 'diagnosticsStatus') {
     operation = worker.diagnosticsStatus();
+  } else if (message?.type === 'closeBlankTab') {
+    operation = worker.closeBlankTab(message.tabId, message.expectedUrl);
   } else if (message?.type === 'exportHistory') {
     operation = worker.exportHistory();
   } else if (message?.type === 'clearHistory') {

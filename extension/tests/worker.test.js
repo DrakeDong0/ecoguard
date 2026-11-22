@@ -161,8 +161,22 @@ test('downloads veto scanning, including API failures and a download appearing d
   }
 });
 
-test('edited, media-playing, framed and uninspectable pages never reach tabs.discard', async () => {
-  for (const observation of [{ edited: true }, { playingMedia: true }, { hasEmbeddedFrame: true },
+test('legacy embedded-frame observations allow unloading and show no protection in diagnostics', async () => {
+  for (const aggressive of [false, true]) {
+    const b = browser({ local: { settings: { idleMinutes: 5, aggressive } } });
+    await b.worker.start();
+    b.clock.at = 6 * MINUTE;
+    b.safety.inspect = async target => ({ ...b.safe(target), hasEmbeddedFrame: true });
+    const status = await b.worker.diagnosticsStatus();
+    assert.equal(status.tabs[0].reason, 'eligible');
+    assert.equal(status.tabs[0].probeReason, undefined);
+    await b.worker.scan();
+    assert.deepEqual(b.discarded, [1]);
+  }
+});
+
+test('edited, media-playing and uninspectable pages never reach tabs.discard', async () => {
+  for (const observation of [{ edited: true }, { playingMedia: true },
     { capturing: true }, { sharing: true }, { inspected: false }, { lastInteractionAt: 6 * MINUTE }]) {
     const b = browser();
     await b.worker.start();

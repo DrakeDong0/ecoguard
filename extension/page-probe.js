@@ -1,7 +1,7 @@
 import { hostnameFromUrl } from './hostname.js';
 import { SAFETY_MAX_AGE_MS } from './policy.js';
 
-const FLAGS = ['edited', 'playingMedia', 'hasEmbeddedFrame', 'capturing', 'sharing'];
+const FLAGS = ['edited', 'playingMedia', 'capturing', 'sharing'];
 const validTime = at => Number.isFinite(at) && at >= 0;
 
 /** On-demand transport for chunk 05's worker and chunk 06's confirmed reset.

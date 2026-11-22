@@ -13,12 +13,13 @@
     <form id="settings">
       <label for="idle">Idle timeout (minutes)</label>
       <div class="field"><input id="idle" type="number" min="2" max="1440" step="1" value="30" required disabled><button id="save" disabled>Save</button></div>
-      <p class="hint">2–1440 minutes.</p>
+      <p id="idle-range" class="hint">2–1440 minutes.</p>
+      <label class="mode-option"><input id="aggressive" type="checkbox" disabled><span>Aggressive unloading</span></label>
+      <p class="hint">Allows a 1-minute timeout, ignores learned delays and frequent-use exemptions, and unloads up to 10 tabs per scan. Edits, media and protected tabs stay protected.</p>
     </form>
     <p id="feedback" role="status" aria-live="polite">Connecting to EcoGuard…</p>
-    <section class="management" aria-labelledby="protection-heading">
-      <h2 id="protection-heading">Protect your work</h2>
-      <p id="current-site" class="site-name">Checking the current tab…</p>
+    <section class="management" aria-label="Tab and site protection">
+      <p id="current-site" class="site-name" hidden></p>
       <div class="controls">
         <button id="protect-tab" type="button" title="Protect until the browser session ends" disabled>Protect this tab</button>
         <button id="protect-site" type="button" title="Save protection for this hostname and its subdomains" disabled>Protect this site</button>
@@ -61,13 +62,10 @@
       </details>
       <p id="data-feedback" role="status" aria-live="polite"></p>
     </section>
-    <section class="management">
-      <details>
-        <summary>Why tabs stay loaded</summary>
-        <button id="check-unloading" type="button">Check background tabs</button>
-        <p id="unloading-status" class="hint" role="status"></p>
-        <ul id="unloading-reasons"></ul>
-      </details>
+    <section class="management" aria-label="Background tab status">
+      <button id="check-unloading" type="button">Check background tabs</button>
+      <p id="unloading-status" class="hint" role="status"></p>
+      <ul id="unloading-reasons" aria-label="Background tab results"></ul>
     </section>
   </main>
   <dialog id="confirmation" aria-labelledby="confirmation-heading" aria-describedby="confirmation-text">

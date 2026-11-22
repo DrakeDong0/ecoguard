@@ -19,7 +19,7 @@ const activity = Object.freeze({
 });
 const safety = Object.freeze({
   inspected: true, tabId: tab.id, url: tab.url, checkedAt: now,
-  edited: false, playingMedia: false, hasEmbeddedFrame: false,
+  edited: false, playingMedia: false,
   capturing: false, sharing: false, lastInteractionAt: now - 6 * MINUTE_MS
 });
 const settings = Object.freeze({ idleMinutes: 5 });
@@ -87,7 +87,7 @@ test('safety freshness accepts the exact age limit and rejects older or invalid 
 
 for (const [field, reason] of [
   ['edited', 'edited-page'], ['playingMedia', 'playing-media'],
-  ['hasEmbeddedFrame', 'embedded-frame'], ['capturing', 'capturing'], ['sharing', 'sharing']
+  ['capturing', 'capturing'], ['sharing', 'sharing']
 ]) {
   test(`${field} and unknown ${field} state veto final eligibility`, () => {
     assert.equal(evaluate({ safety: { ...safety, [field]: true } }).reason, reason);

@@ -1,8 +1,8 @@
 import { createSettingsService, DEFAULT_SETTINGS, normalizeSettings, VERSION } from './settings.js';
 import { createPageSafetyClient } from './page-probe.js';
-import { hostnameFromUrl, normalizeHostname, hostnameMatches } from './hostname.js';
+import { hostnameFromUrl, normalizeHostname, hostnameMatches, isBlankTabUrl } from './hostname.js';
 import { evaluateBasicEligibility, evaluateEligibility, pruneRecentActivations,
-  applyRestoreFeedback, resetLearnedDelays, SAFETY_MAX_AGE_MS } from './policy.js';
+  applyRestoreFeedback, resetLearnedDelays, SAFETY_MAX_AGE_MS, evaluateBlankTabEligibility, effectiveIdleMinutes } from './policy.js';
 
 export const SCAN_ALARM = 'ecoguard-scan';
 export const SESSION_KEY = 'browserSession';
@@ -232,7 +232,7 @@ export function createBrowserWorker({ chrome, now = Date.now, probe,
       .sort((a, b) => b.decision.idleForMs - a.decision.idleForMs || a.tab.id - b.tab.id);
     if (await downloadsBusy() !== false) return { ...result, reason: 'downloads-unavailable-or-busy' };
     for (const { tab } of candidates) {
-      if (result.attempted >= 2) break;
+      if (result.attempted >= (config.aggressive ? 10 : 2)) break;
       if (revision !== stamp) return { ...result, reason: 'state-changed' };
       const activity = session.tabs[tab.id];
       const initial = await safetyClient.inspect(tab);
@@ -369,9 +369,18 @@ export function createBrowserWorker({ chrome, now = Date.now, probe,
       const config = await settings.read();
       const busy = await downloadsBusy();
       const rows = await Promise.all((await chrome.tabs.query({})).filter(tab =>
-        hostnameFromUrl(tab.url) && tab.incognito === false).map(async tab => {
+        (hostnameFromUrl(tab.url) || isBlankTabUrl(tab.url)) && tab.incognito === false).map(async tab => {
         const hostname = hostnameFromUrl(tab.url);
         const activity = session.tabs[tab.id];
+        if (isBlankTabUrl(tab.url)) {
+          const decision = evaluateBlankTabEligibility({ tab, activity, settings: config,
+            now: time() });
+          return { id: tab.id, title: tab.title || 'Empty tab', blank: true, url: tab.url,
+            canClose: decision.eligible,
+            reason: decision.reason, idleSeconds: validTime(activity?.lastActiveAt, time())
+              ? Math.floor((time() - activity.lastActiveAt) / 1000) : null,
+            effectiveIdleMinutes: config.idleMinutes };
+        }
         const basic = evaluateBasicEligibility({ tab, activity, settings: config,
           now: time(), paused: session.paused });
         let reason = basic.reason;
@@ -381,7 +390,7 @@ export function createBrowserWorker({ chrome, now = Date.now, probe,
           safety = await safetyClient.inspect(tab);
           if (safety.inspected !== true) probeReason = safety.reason;
           else probeReason = [['edited', 'edited-page'], ['playingMedia', 'playing-media'],
-            ['hasEmbeddedFrame', 'embedded-frame'], ['capturing', 'capturing'], ['sharing', 'sharing']]
+            ['capturing', 'capturing'], ['sharing', 'sharing']]
             .find(([flag]) => safety[flag] === true)?.[1];
         }
         if (basic.candidate) {
@@ -392,13 +401,27 @@ export function createBrowserWorker({ chrome, now = Date.now, probe,
         return { id: tab.id, title: tab.title || hostname, hostname, reason, probeReason,
           idleSeconds: validTime(activity?.lastActiveAt, time())
             ? Math.floor((time() - activity.lastActiveAt) / 1000) : null,
-          effectiveIdleMinutes: Math.max(config.idleMinutes,
-            config.learnedHostDelays.find(rule => rule.hostname === hostname)?.idleMinutes ?? 0) };
+          effectiveIdleMinutes: effectiveIdleMinutes(config, hostname) };
       }));
       return { tabs: rows, paused: session.paused, lastScanAt: session.lastScanAt,
-        lastError, downloadsInProgress: busy };
+        lastError, downloadsInProgress: busy, maxUnloadsPerScan: config.aggressive ? 10 : 2 };
     }),
-    saveSettings: idleMinutes => run(async () => ({ settings: await settings.save(idleMinutes), version: VERSION })),
+    closeBlankTab: (tabId, expectedUrl) => run(async () => {
+      if (!validId(tabId) || !isBlankTabUrl(expectedUrl)) throw new Error('Invalid empty-tab selection.');
+      const stamp = revision;
+      const config = await settings.read();
+      const tab = await getTab(tabId);
+      if (revision !== stamp || tab?.id !== tabId || tab.url !== expectedUrl ||
+          !evaluateBlankTabEligibility({ tab, activity: session.tabs[tabId], settings: config, now: time() }).eligible) {
+        throw new Error('This tab changed or is no longer idle. Check background tabs again.');
+      }
+      // Recheck adjacent to remove; Chrome provides no atomic conditional close.
+      await chrome.tabs.remove(tabId);
+      delete session.tabs[tabId];
+      await persist();
+      return { closed: 1 };
+    }),
+    saveSettings: (idleMinutes, aggressive) => run(async () => ({ settings: await settings.save(idleMinutes, aggressive), version: VERSION })),
     setPaused: paused => run(async () => {
       if (typeof paused !== 'boolean') throw new Error('Pause must be true or false.');
       session.paused = paused;

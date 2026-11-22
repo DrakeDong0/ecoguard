@@ -74,7 +74,7 @@ export function browser({ tabs = [tab(1)], clock = { at: 0 }, local = { settings
   };
   const safe = target => ({ inspected: true, tabId: target.id, url: target.url,
     checkedAt: clock.at, lastInteractionAt: 0, edited: false, playingMedia: false,
-    hasEmbeddedFrame: false, capturing: false, sharing: false });
+    capturing: false, sharing: false });
   const safety = probe ?? { inspect: async target => safe(target),
     resetEdits: async target => ({ ...safe(target), reset: true, lastInteractionAt: clock.at }) };
   const worker = createBrowserWorker({ chrome, now: () => clock.at, probe: safety,
