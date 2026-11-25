@@ -6,6 +6,7 @@
 
 # Generated build products and local tool caches
 /build/
+/output/
 /.cache/
 /desktop/.build/
 /desktop/.swiftpm/

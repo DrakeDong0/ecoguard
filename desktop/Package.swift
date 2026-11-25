@@ -7,11 +7,17 @@ let package = Package(
     products: [.executable(name: "EcoGuard", targets: ["EcoGuard"])],
     dependencies: [],
     targets: [
-        .target(name: "EcoGuardCore"),
+        .target(name: "CResource"),
+        .target(
+            name: "EcoGuardCore",
+            dependencies: ["CResource"],
+            linkerSettings: [.linkedFramework("IOKit")]
+        ),
         .executableTarget(
             name: "EcoGuard",
             dependencies: ["EcoGuardCore"],
             linkerSettings: [.linkedFramework("AppKit")]
-        )
+        ),
+        .testTarget(name: "EcoGuardCoreTests", dependencies: ["EcoGuardCore", "CResource"])
     ]
 )

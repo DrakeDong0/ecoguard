@@ -16,6 +16,7 @@
     "fixtures:browser": "node scripts/browser/fixtures.mjs",
     "benchmark:browser": "npm run build:extension && node scripts/browser/benchmark.mjs",
     "build:desktop": "bash scripts/build-desktop.sh",
+    "test:desktop": "bash scripts/test-desktop.sh",
     "build": "npm run build:extension && npm run build:desktop",
     "verify": "bash scripts/verify.sh"
   }

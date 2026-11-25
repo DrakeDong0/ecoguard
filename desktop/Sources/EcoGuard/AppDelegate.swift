@@ -8,11 +8,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "leaf", accessibilityDescription: "EcoGuard")
-        item.button?.toolTip = "EcoGuard foundation build"
+        item.button?.toolTip = "EcoGuard — native sampler ready"
 
         let menu = NSMenu()
         menu.addItem(label("EcoGuard \(BuildInfo().version)"))
-        menu.addItem(label("Foundation ready"))
+        menu.addItem(label("Native sampler ready"))
         menu.addItem(label("Automatic cleanup is not available yet"))
         menu.addItem(.separator())
         let about = NSMenuItem(title: "About EcoGuard…", action: #selector(showAbout), keyEquivalent: "")
@@ -31,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showAbout() {
         let alert = NSAlert()
         alert.messageText = "EcoGuard \(BuildInfo().version)"
-        alert.informativeText = "The native app and build foundation are ready. Resource monitoring and process actions will arrive in later milestones. This build does not inspect or change other apps."
+        alert.informativeText = "The read-only native resource sampler is ready. Run EcoGuard --sample to inspect its own CPU/RSS and system network/battery readings. Periodic application monitoring, recommendations and process actions arrive in later milestones."
         alert.addButton(withTitle: "OK")
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()

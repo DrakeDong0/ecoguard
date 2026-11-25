@@ -1,6 +1,6 @@
 # EcoGuard
 
-EcoGuard is a local Chromium extension and macOS menu bar app for managing unused resources. The browser extension automatically unloads eligible idle tabs using page safety checks, session activity tracking and alarm-based scheduling (chunks 03–05). Its popup provides an inactivity threshold, pause/resume, tab/site protection, restore-last-unloaded, manual close-unloaded-tabs, history export and confirmed reset controls. Browser implementation, automated real-Chrome acceptance and local release packaging are complete; the native save-picker check remains manual. Native resource monitoring and desktop process actions belong to later milestones.
+EcoGuard is a local Chromium extension and macOS menu bar app for managing unused resources. The browser extension automatically unloads eligible idle tabs using page safety checks, session activity tracking and alarm-based scheduling (chunks 03–05). Its popup provides an inactivity threshold, pause/resume, tab/site protection, restore-last-unloaded, manual close-unloaded-tabs, history export and confirmed reset controls. Browser implementation, automated real-Chrome acceptance and local release packaging are complete; the native save-picker check remains manual. The native read-only resource sampler is implemented (chunk 07); periodic application monitoring, recommendations and desktop process actions belong to later milestones.
 
 ## Build and verify
 
@@ -10,7 +10,7 @@ Requirements: macOS 13 or later, Apple Command Line Tools with Swift 5.9 or late
 npm run verify
 ```
 
-This validates the extension, runs preference persistence, browser policy, page safety, worker lifecycle and popup tests, builds both components, verifies the native app signature and checks the native status command. It produces:
+This validates the extension, runs browser and native sampler tests, builds both components, verifies the native app signature and checks native status plus live self/system sampling. It produces:
 
 - `build/EcoGuard.app` — a native menu bar application.
 - `build/extension/` — an unpacked Manifest V3 extension.
@@ -20,6 +20,7 @@ Individual commands:
 ```sh
 npm run check
 npm test
+npm run test:desktop
 npm run build:extension
 npm run build:desktop
 ```
@@ -28,13 +29,16 @@ For extension-only verification and a ZIP/checksum, use `npm run verify:browser`
 
 ## Try the native app
 
-Open `build/EcoGuard.app` in Finder. A leaf icon appears in the macOS menu bar. Open its menu to see the build status, view About EcoGuard or quit. This foundation build does not inspect or change other applications.
+Open `build/EcoGuard.app` in Finder. A leaf icon appears in the macOS menu bar. Open its menu to see the build status, view About EcoGuard or quit. The menu app does not yet start periodic application monitoring.
 
 For a check that does not start the GUI:
 
 ```sh
 build/EcoGuard.app/Contents/MacOS/EcoGuard --status
+build/EcoGuard.app/Contents/MacOS/EcoGuard --sample
 ```
+
+`--sample` prints two read-only samples of EcoGuard itself, about 250 ms apart, plus system network and power observations as JSON. To sample another accessible process owned by the current user, use `--sample PID`. Invalid arguments return exit code 2; an unavailable process or changed identity returns exit code 1 without a partial report. Nothing is saved unless you redirect the output.
 
 The app uses a local ad hoc signature. It is intended for development on the Mac that builds it, rather than notarized distribution. The Swift build disables SwiftPM's nested build sandbox to work inside restricted development environments; it does not change macOS security settings.
 
@@ -146,6 +150,20 @@ Supplementary headed acceptance for these controls:
 
 Chunk 06 implementation and browser release tooling are complete. The real-Chrome runner now exercises popup layout/dialog focus, trusted edits, alarm-driven unload/restore, download veto/completion, resets and session recovery in an isolated profile. Native save-picker interaction and permission-prompt appearance are not established by that headless run. Full resource studies and native-component verification remain later overall-project work; the browser collector, offline workloads, package/checksum and standalone handoff guide are available now.
 
+## Native resource sampler — chunk 07
+
+`desktop/Sources/CResource/` supplies read-only macOS process and interface measurements. `ProcessSampler` in `EcoGuardCore` returns PID, owner UID, kernel start seconds/microseconds, executable path, optional main-app bundle ID, cumulative CPU seconds and RSS bytes. It brackets CPU/RSS reads with identity checks, rejects PID 0/1 and other users, and optionally requires an expected identity. Missing permissions, exited processes and identity changes produce errors rather than invented measurements. These checks narrow process-reuse races; separate libproc reads are not an atomic snapshot or authorization for process actions.
+
+CPU percentage is the change in user plus system CPU nanoseconds divided by elapsed monotonic nanoseconds, multiplied by 100. It measures percent of **one core**, so multithreaded apps may exceed 100%. The first sample, changed identity, non-increasing clock or decreasing counter yields `null`. RSS and CPU cover only the selected process, excluding helpers and children. RSS is resident memory, not memory promised to be freed by suspension. Bundle IDs are metadata resolved only when the executable matches an app bundle's main executable; unavailable IDs remain `null`.
+
+`SystemSampler` reads 64-bit RX/TX byte counters for non-loopback `en<number>` interfaces through `NET_RT_IFLIST2`. The names select Ethernet/Wi-Fi interfaces by macOS convention; they are not a hardware classification guarantee. Loopback, bridge and tunnel interfaces are excluded. Totals describe the system interfaces, never individual apps. Per-interface names and indices accompany the totals; deltas reject changed membership/indices, any counter rollback and overflow. No matching interfaces or an unreadable interface list yields `network: null` with a reason, rather than a zero total.
+
+IOKit supplies the current AC/battery/UPS source independently of battery capacity. Only a present internal battery with valid current/max capacities yields a percentage; missing, malformed, ambiguous or unsupported values remain explicit JSON `null`. Charging state is retained when available. No power settings are changed, and no energy or battery-life savings are inferred.
+
+`npm run test:desktop` exercises real self sampling, CPU units against `getrusage`, expected-identity rejection, invalid/exited PIDs, 64-bit network totals and rollback/interface checks, battery validation and explicit-null encoding. Its only additional sampled process is a disposable `/bin/sleep` child, which exits normally. `npm run verify` also exercises the packaged executable's self-sampling command. A fifteen-second application-monitoring loop, foreground tracking, enrollment/storage, process actions and recommendation UI remain later chunks.
+
 ## Platform references
 
 The extension follows [Chrome's unpacked-extension workflow](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world), [local/session storage API](https://developer.chrome.com/docs/extensions/reference/api/storage), [Tabs API](https://developer.chrome.com/docs/extensions/reference/api/tabs), [alarm scheduling](https://developer.chrome.com/docs/extensions/reference/api/alarms), [download state queries](https://developer.chrome.com/docs/extensions/reference/api/downloads), [isolated content scripts](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts) and [message passing](https://developer.chrome.com/docs/extensions/develop/concepts/messaging). The native package uses [Swift Package Manager](https://docs.swift.org/package-manager/PackageDescription/PackageDescription.html) and [AppKit status items](https://developer.apple.com/documentation/appkit/nsstatusitem).
+
+Native sampling uses the installed SDK's `libproc.h`, `sys/proc_info.h`, `net/if.h`, `net/route.h` and IOKit power-source headers. See Apple's [libproc implementation](https://github.com/apple-oss-distributions/xnu/blob/main/libsyscall/wrappers/libproc/libproc.c) and [IOPowerSources documentation](https://developer.apple.com/documentation/iokit/1523839-iopscopypowersourcesinfo) for the platform interfaces and ownership rules.

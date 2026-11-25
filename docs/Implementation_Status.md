@@ -1,5 +1,24 @@
 # EcoGuard Implementation Status
 
+## Sixth code milestone — Chunk 07 complete · 25 November 2026
+
+The native read-only resource sampler is complete. This milestone adds callable samplers and a headless verification command; periodic application monitoring, foreground/enrollment policy, persistence, recommendations and process actions remain chunks 08–10.
+
+- [x] Add a zero-dependency `CResource` SwiftPM target using macOS libproc and routing statistics, linked to the Swift core alongside IOKit.
+- [x] Sample PID, current-user ownership, kernel process start seconds/microseconds, executable path, cumulative CPU time and main-process RSS. Reject PID 0/1, unavailable/exiting processes, other owners and expected-identity mismatches; bracket metric reads with fresh identity checks.
+- [x] Convert libproc's Mach CPU ticks with `mach_timebase_info` before reporting nanoseconds/seconds, with checked wide arithmetic. CPU percentage uses monotonic elapsed time and one-core units; missing baselines, changed identities and clock/counter regressions yield null. Multiple busy threads can exceed 100%.
+- [x] Resolve optional bundle IDs only when the observed executable matches the bundle's main executable; expose this as metadata, not process-action authorization.
+- [x] Read 64-bit system RX/TX counters for non-loopback `en<number>` interfaces. Preserve per-interface names/indices, reject overflow and invalidate deltas on interface changes or any counter rollback. Missing counters remain null with a reason. Interface names follow macOS convention rather than proving hardware type.
+- [x] Read IOKit AC/battery/UPS source, valid internal-battery percentage and available charging state. Reject malformed/absent/ambiguous capacities and retain explicit JSON nulls. No per-app network, energy or battery-life claims are made.
+- [x] Add `EcoGuard --sample [PID]` for two read-only observations (default self), expected-identity validation on the second read, optional CPU percentage and system network delta. Argument failures return 2; unavailable/changed process reads return 1 without partial JSON. No samples are persisted automatically.
+- [x] Add `npm run test:desktop` and include native tests plus packaged self-sampling/argument checks in `npm run verify`. Update build status, menu/About descriptions and README usage/measurement limits.
+
+Verified on 25 November 2026 on macOS arm64 using Apple Swift 6.2.4: all 17 native sampler tests and all 170 browser tests passed under `npm run verify`. Both components built, the native release app passed property-list/ad hoc signature checks, and the packaged CLI produced matching self identities, main-bundle metadata, CPU/RSS and system observations. Strict C compilation with `-Wall -Wextra -Werror` also passed. The initial sandboxed full-suite attempt could not bind the existing browser fixture server to `127.0.0.1`; the permitted rerun completed successfully. The verification log and a live self-sampling report are under `build/chunk07-verification.log` and `build/chunk07-sample.json`.
+
+Tests cover self metrics/identity, CPU seconds against independent `getrusage`, invalid/nonexistent PIDs, each expected-identity field, executable-path buffer padding, a disposable child after normal exit, one-core/multicore CPU arithmetic, clock/counter regressions, live interface selection, 64-bit network deltas/overflow/rollbacks, battery data validation and explicit-null encoding. Only self and a disposable child are sampled by process tests; no signals or priority changes are performed. Separate libproc calls cannot eliminate every PID/exec race. Native GUI interaction and performance/battery targets are not claimed by this verification.
+
+Next: chunk 08 adds foreground tracking, enrollment/protection policy, inactivity/cooldown and bounded atomic local storage on top of these read-only observations.
+
 ## Browser completion — 13 November 2026
 
 Browser implementation, repeatable automated real-Chrome acceptance, offline fixtures, evaluation tooling and local release packaging are complete. Native milestones remain separate.
