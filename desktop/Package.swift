@@ -11,7 +11,7 @@ let package = Package(
         .target(
             name: "EcoGuardCore",
             dependencies: ["CResource"],
-            linkerSettings: [.linkedFramework("IOKit")]
+            linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("AppKit")]
         ),
         .executableTarget(
             name: "EcoGuard",

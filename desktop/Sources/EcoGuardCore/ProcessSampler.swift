@@ -15,7 +15,7 @@ public enum ResourceReadError: String, Error {
     }
 }
 
-public struct ProcessIdentity: Encodable, Equatable {
+public struct ProcessIdentity: Codable, Equatable {
     public let pid: Int32
     public let userID: UInt32
     public let startSeconds: UInt64
@@ -48,7 +48,7 @@ public struct ProcessIdentity: Encodable, Equatable {
     }
 }
 
-public struct ProcessSample: Encodable {
+public struct ProcessSample: Codable {
     public let timestampMilliseconds: Int64
     public let monotonicNanoseconds: UInt64
     public let identity: ProcessIdentity
@@ -77,6 +77,32 @@ public struct ProcessSample: Encodable {
         case timestampMilliseconds, monotonicNanoseconds, identity, bundleIdentifier
         case userCPUNanoseconds, systemCPUNanoseconds, cumulativeCPUSeconds, residentBytes, cpuPercentOfOneCore
         case scope
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        timestampMilliseconds = try c.decode(Int64.self, forKey: .timestampMilliseconds)
+        monotonicNanoseconds = try c.decode(UInt64.self, forKey: .monotonicNanoseconds)
+        identity = try c.decode(ProcessIdentity.self, forKey: .identity)
+        bundleIdentifier = try c.decodeIfPresent(String.self, forKey: .bundleIdentifier)
+        userCPUNanoseconds = try c.decode(UInt64.self, forKey: .userCPUNanoseconds)
+        systemCPUNanoseconds = try c.decode(UInt64.self, forKey: .systemCPUNanoseconds)
+        residentBytes = try c.decode(UInt64.self, forKey: .residentBytes)
+        cpuPercentOfOneCore = try c.decodeIfPresent(Double.self, forKey: .cpuPercentOfOneCore)
+        guard try c.decode(String.self, forKey: .scope) == "main-process" else {
+            throw DecodingError.dataCorruptedError(forKey: .scope, in: c, debugDescription: "Unknown sample scope")
+        }
+    }
+
+    // Explicit initializer keeps live sampling independent of JSON decoding.
+    init(timestampMilliseconds: Int64, monotonicNanoseconds: UInt64, identity: ProcessIdentity,
+         bundleIdentifier: String?, userCPUNanoseconds: UInt64, systemCPUNanoseconds: UInt64,
+         residentBytes: UInt64, cpuPercentOfOneCore: Double?) {
+        self.timestampMilliseconds = timestampMilliseconds
+        self.monotonicNanoseconds = monotonicNanoseconds
+        self.identity = identity; self.bundleIdentifier = bundleIdentifier
+        self.userCPUNanoseconds = userCPUNanoseconds; self.systemCPUNanoseconds = systemCPUNanoseconds
+        self.residentBytes = residentBytes; self.cpuPercentOfOneCore = cpuPercentOfOneCore
     }
 
     public func encode(to encoder: Encoder) throws {

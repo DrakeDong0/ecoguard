@@ -20,7 +20,9 @@ assert status['version'] == '0.1.0'
 assert status['automaticCleanupAvailable'] is False
 assert status['processActionsAvailable'] is False
 assert status['resourceSamplingAvailable'] is True
-assert status['periodicMonitoringAvailable'] is False
+assert status['periodicMonitoringAvailable'] is True
+assert status['inactivityPolicyAvailable'] is True
+assert status['localStorageAvailable'] is True
 assert status['externalDependencies'] == []
 assert subprocess.run([str(binary), '--invalid'], capture_output=True).returncode == 2
 sampled = subprocess.run([str(binary), '--sample'], check=True, capture_output=True, text=True)

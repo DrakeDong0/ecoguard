@@ -1,5 +1,22 @@
 # EcoGuard Implementation Status
 
+## Seventh code milestone — Chunk 08 complete · 1 December 2026
+
+Native inactivity policy and storage are implemented on top of chunk 07's read-only sampler. The menu app now observes regular current-user applications every fifteen seconds. Automatic behavior in this milestone stops at candidate evaluation; recommendation delivery, enrollment UI and process actions remain chunks 09–10.
+
+- [x] Track foreground activation with NSWorkspace's notification center and cross-check running-app bundle/executable metadata against libproc main-process observations. Bound each tick to 256 regular applications and serialize monitor mutations on the main thread.
+- [x] Track session activity with monotonic timestamps and full new-process/focus-departure grace. Unknown foreground, sleep/session changes, monitoring/settings changes, PID or bundle changes, clock regression and observation gaps longer than 45 seconds invalidate activity or restart grace. Saved samples never restore authorization or idle age.
+- [x] Require explicit bundle-ID enrollment, a valid current-user process identity, known regular non-system bundle/executable paths and known background status. Hard protection for EcoGuard, system paths, Apple apps and known browser/terminal/IDE/communications/password-manager families overrides stale enrollment. Explicit user protection also wins.
+- [x] Evaluate default thirty-minute inactivity (validated 1–1440-minute settings), fresh samples no older than five seconds, and CPU at least 2% of one core or main-process RSS at least 200 MiB. Missing CPU remains null; RSS can independently meet the resource threshold. Provide stable decision reasons and a bounded session-level per-bundle thirty-minute presentation/dismissal cooldown. Candidate inspection does not consume cooldown.
+- [x] Persist versioned preferences, the newest 1000 main-process samples and newest 1000 events in a single atomic JSON document under `~/Library/Application Support/EcoGuard`. Use owner-only 0700 directories / 0600 staging files, fsync and rename, an 8 MiB read/write limit and whole-document validation. Reject invalid/unknown schemas, values, ownership, public files and symlinked files/directories; recover to paused empty-enrollment defaults with a menu/About warning. Loading preserves rejected-file evidence; explicit resume saves the safe state. Write failure pauses the running monitor.
+- [x] Add menu observation/candidate counts and persistent Pause/Resume monitoring, report warnings visibly, stop observers/timer on quit and update native status capabilities. Core settings/enrollment/protection methods are ready for chunk 10's controls. No priority changes, signals, panels or process-control tests are introduced.
+
+Verified on 1 December 2026 on macOS arm64 with `npm run verify`: all 170 browser tests and all 36 native tests passed; both packages built, native property-list/ad hoc signature validation passed, and packaged status plus live self/system sampling checks passed. Evidence is in `build/chunk08-verification.log`. The initial sandboxed attempt could not bind the existing offline browser fixture server to `127.0.0.1`; the authorized rerun completed successfully.
+
+The 19 new native tests cover inactivity/resource/freshness/cooldown boundaries, foreground failure/conflicting identities, protected families, paths/ownership, enrollment/settings corruption, PID/bundle changes and fresh activity grace; plus bounded retention, safe recovery, private permissions, atomic replacement, failed-save preservation, symlinks and oversized files. Tests use supplied policy observations, real self sampling and temporary storage. They do not start application monitoring or act on working apps. Real menu/focus/sleep behavior, recommendation UI and resource-overhead targets remain separate manual/evaluation checks. The built-in protected-family list does not classify every third-party app.
+
+Next: chunk 09 adds guarded lower-priority actions, explicitly confirmed short suspension, an independent resume watchdog and disposable-process recovery tests. Chunk 10 adds the enrollment/settings controls and recommendation panel.
+
 ## Sixth code milestone — Chunk 07 complete · 25 November 2026
 
 The native read-only resource sampler is complete. This milestone adds callable samplers and a headless verification command; periodic application monitoring, foreground/enrollment policy, persistence, recommendations and process actions remain chunks 08–10.
