@@ -38,7 +38,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 item.toolTip = warning; menu.addItem(item)
             }
         }
-        menu.addItem(label("Read-only · process actions unavailable"))
+        menu.addItem(label("Active suspension leases: \(monitor?.activeSuspensionCount ?? 0)"))
+        let resume = NSMenuItem(title: "Resume all", action: #selector(resumeAll), keyEquivalent: "")
+        resume.target = self; menu.addItem(resume)
+        menu.addItem(label("Action controls arrive with enrollment settings"))
         menu.addItem(.separator())
         let about = NSMenuItem(title: "About EcoGuard…", action: #selector(showAbout), keyEquivalent: "")
         about.target = self; menu.addItem(about)
@@ -55,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showAbout() {
         let alert = NSAlert()
         alert.messageText = "EcoGuard \(BuildInfo().version)"
-        alert.informativeText = "EcoGuard observes regular user applications every 15 seconds and tracks foreground activity. Local observations are bounded to 1000 samples. Enrollment and protection policy are ready; enrollment controls, recommendation panels and process actions arrive in later milestones. CPU/RSS describe main processes; network and power readings from --sample are system observations."
+        alert.informativeText = "EcoGuard observes regular user applications every 15 seconds and tracks foreground activity. Local observations and events are bounded to 1000 each. Guarded priority and suspension APIs with independent recovery are ready. Enrollment controls, recommendation panels and action buttons arrive in chunk 10. Resume all remains available in the menu. CPU/RSS describe main processes; network and power readings from --sample are system observations."
         if let warning = monitor?.warning { alert.informativeText += "\n\n" + warning }
         alert.addButton(withTitle: "OK")
         NSApp.activate(ignoringOtherApps: true)
@@ -74,6 +77,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) { monitor?.stop() }
+
+    @objc private func resumeAll() {
+        do { try monitor?.resumeAll() }
+        catch {
+            let alert = NSAlert()
+            alert.messageText = "Could not confirm all resumes"
+            alert.informativeText = String(describing: error)
+            alert.runModal()
+        }
+    }
 
     @objc private func quitApp() { NSApp.terminate(nil) }
 }

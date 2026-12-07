@@ -14,6 +14,7 @@ BIN_DIR="$(swift build "${OPTIONS[@]}" --show-bin-path)"
 APP="$ROOT/build/EcoGuard.app"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN_DIR/EcoGuard" "$APP/Contents/MacOS/EcoGuard"
+cp "$BIN_DIR/EcoGuardWatchdog" "$APP/Contents/MacOS/EcoGuardWatchdog"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -30,6 +31,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 plutil -lint "$APP/Contents/Info.plist"
+codesign --force --sign - "$APP/Contents/MacOS/EcoGuardWatchdog"
 codesign --force --sign - "$APP"
 codesign --verify --strict "$APP"
+codesign --verify --strict "$APP/Contents/MacOS/EcoGuardWatchdog"
 printf 'Built %s\n' "$APP"

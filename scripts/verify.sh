@@ -18,7 +18,10 @@ result = subprocess.run([str(binary), '--status'], check=True, capture_output=Tr
 status = json.loads(result.stdout)
 assert status['version'] == '0.1.0'
 assert status['automaticCleanupAvailable'] is False
-assert status['processActionsAvailable'] is False
+assert status['processActionsAvailable'] is True
+assert status['processActionControlsAvailable'] is False
+assert status['suspensionWatchdogAvailable'] is True
+assert (binary.parent / 'EcoGuardWatchdog').is_file()
 assert status['resourceSamplingAvailable'] is True
 assert status['periodicMonitoringAvailable'] is True
 assert status['inactivityPolicyAvailable'] is True

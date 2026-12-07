@@ -58,7 +58,7 @@ if arguments == ["--help"] {
       --help         Show this message.
 
     Native sampler: CPU/RSS cover only the named main process. Network and power
-    are system observations. Missing readings are null. No process actions.
+    are system observations. Missing readings are null. No process actions via CLI.
     """)
     exit(0)
 }

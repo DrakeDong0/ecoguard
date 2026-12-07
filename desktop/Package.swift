@@ -4,7 +4,8 @@ import PackageDescription
 let package = Package(
     name: "EcoGuard",
     platforms: [.macOS(.v13)],
-    products: [.executable(name: "EcoGuard", targets: ["EcoGuard"])],
+    products: [.executable(name: "EcoGuard", targets: ["EcoGuard"]),
+               .executable(name: "EcoGuardWatchdog", targets: ["EcoGuardWatchdog"])],
     dependencies: [],
     targets: [
         .target(name: "CResource"),
@@ -18,6 +19,7 @@ let package = Package(
             dependencies: ["EcoGuardCore"],
             linkerSettings: [.linkedFramework("AppKit")]
         ),
+        .executableTarget(name: "EcoGuardWatchdog", dependencies: ["CResource"]),
         .testTarget(name: "EcoGuardCoreTests", dependencies: ["EcoGuardCore", "CResource"])
     ]
 )

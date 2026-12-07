@@ -1,5 +1,23 @@
 # EcoGuard Implementation Status
 
+## Eighth code milestone — Chunk 09 complete · 7 December 2026
+
+Guarded lower-priority and confirmed short-suspension APIs are implemented with a separately packaged resume watchdog. Automatic behavior still stops at candidate evaluation. Enrollment/action buttons and recommendation delivery remain chunk 10.
+
+- [x] Require live process/bundle metadata, enrollment, hard/explicit protection, known background status, inactivity and resource checks immediately before an action, including after watchdog startup. Guard individual C mutations with PID/start/owner/executable checks and reject self, PID 0/1, changed identities and already stopped targets.
+- [x] Offer a callable lower-priority action with explicit acknowledgement and a warning that restoring normal priority may require relaunch. Set niceness to at least 10, never increase an already lower priority, and preserve observed before/after niceness.
+- [x] Require a process-bound, single-use suspension confirmation with a thirty-second continuous-clock lifetime. Supply the warning about unobservable audio/downloads/sync/unsaved work and retained memory for chunk 10's UI.
+- [x] Start and arm a separate exec'd watchdog through a bounded ready/armed handshake before STOP. The watchdog owns both STOP and CONT, limits leases to sixty continuous seconds, resumes on controller identity/pipe loss, and attempts recovery on TERM/INT/HUP. Failed startup/readiness/arming/final validation prevents STOP.
+- [x] Request early resume on foreground activation, pause, protection, unenrollment, settings/session changes, storage failure and normal quit. Keep Resume all available in the menu and expose active lease counts. History errors never prevent recovery attempts.
+- [x] Persist separate attempted/succeeded/failed action events with reasons and optional niceness observations, retain the newest 1000 and read legacy recommendation/dismissal history. Package and ad hoc sign/verify the watchdog with the menu app; expose API/watchdog capability separately from pending UI controls.
+- [x] Add disposable worker/controller integration tests for real priority changes, stop/timeout/explicit/pipe-loss resume, actual controller death, identity mismatch, invalid durations, startup/authorization failures, existing stops, confirmation boundaries and policy vetoes. Compile C with strict warnings during native tests. Fixtures stay outside the release package and no working applications are controlled.
+
+Verified on 7 December 2026 on macOS arm64 with `npm run verify`: all 170 browser tests and all 52 native tests passed, both packages built, app/watchdog ad hoc signature checks passed, and packaged CLI status plus live self/system sampling checks passed. Evidence is in `build/chunk09-verification.log`. Strict C compilation passed with `-Wall -Wextra -Werror`. The initial sandboxed native run returned EPERM for priority changes; the approved run outside the sandbox completed successfully. The 16 new native tests include watchdog TERM recovery, controller fallback after watchdog KILL, retirement of exited targets, confirmation expiry/replay checks and policy vetoes. No working applications were controlled.
+
+The watchdog cannot execute while the machine sleeps; its continuous deadline causes recovery after waking. Killing both processes, kernel-wide failure and the final conventional PID-based syscall race remain limits. Controller-crash recovery does not produce a durable event from the dead controller. Real menu/focus/sleep and confirmation UI acceptance, resource overhead and battery targets are not claimed here.
+
+Next: chunk 10 adds enrollment/settings controls, the recommendation panel, action confirmations, show-app, export and reset.
+
 ## Seventh code milestone — Chunk 08 complete · 1 December 2026
 
 Native inactivity policy and storage are implemented on top of chunk 07's read-only sampler. The menu app now observes regular current-user applications every fifteen seconds. Automatic behavior in this milestone stops at candidate evaluation; recommendation delivery, enrollment UI and process actions remain chunks 09–10.

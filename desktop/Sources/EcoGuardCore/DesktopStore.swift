@@ -2,15 +2,24 @@ import Darwin
 import Foundation
 
 public struct DesktopEvent: Codable {
-    public enum Action: String, Codable { case recommendation, dismissed }
+    public enum Action: String, Codable { case recommendation, dismissed, lowerPriority, suspend, resume }
+    public enum Status: String, Codable { case attempted, succeeded, failed }
     public let timestampMilliseconds: Int64
     public let identity: ProcessIdentity
     public let bundleIdentifier: String
     public let action: Action
+    // Optional for backwards-compatible loading of chunk 08 history.
+    public let status: Status?
+    public let reason: String?
+    public let beforeNiceness: Int32?
+    public let afterNiceness: Int32?
 
-    public init(timestampMilliseconds: Int64, identity: ProcessIdentity, bundleIdentifier: String, action: Action) {
+    public init(timestampMilliseconds: Int64, identity: ProcessIdentity, bundleIdentifier: String, action: Action,
+                status: Status? = nil, reason: String? = nil, beforeNiceness: Int32? = nil, afterNiceness: Int32? = nil) {
         self.timestampMilliseconds = timestampMilliseconds; self.identity = identity
         self.bundleIdentifier = bundleIdentifier; self.action = action
+        self.status = status; self.reason = reason
+        self.beforeNiceness = beforeNiceness; self.afterNiceness = afterNiceness
     }
 }
 
@@ -35,7 +44,11 @@ public struct DesktopState: Codable {
              (sample.cpuPercentOfOneCore!.isFinite && sample.cpuPercentOfOneCore! >= 0))
         } && events.allSatisfy { event in
             event.timestampMilliseconds > 0 && ApplicationPolicy.validIdentity(event.identity, userID: userID) &&
-            DesktopPreferences.validID(event.bundleIdentifier)
+            DesktopPreferences.validID(event.bundleIdentifier) &&
+            (event.reason == nil || event.reason!.utf8.count <= 256) &&
+            (event.beforeNiceness == nil || (-20...20).contains(event.beforeNiceness!)) &&
+            (event.afterNiceness == nil || (-20...20).contains(event.afterNiceness!)) &&
+            ([.recommendation, .dismissed].contains(event.action) || (event.status != nil && event.reason != nil))
         }
     }
 }
