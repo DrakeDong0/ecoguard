@@ -1,92 +1,247 @@
 import AppKit
 import EcoGuardCore
+import EcoGuardUI
+import UniformTypeIdentifiers
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var monitor: ApplicationMonitor?
+    private var settings: SettingsWindowController?
+    private let recommendation = RecommendationPanelController()
+    private var recommendedApp: ApplicationObservation?
+    private var interactionDepth = 0
+    private var menuTracking = false
+    private var presenting = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "leaf", accessibilityDescription: "EcoGuard")
-        item.button?.toolTip = "EcoGuard — read-only application monitoring"
-
-        let monitor = ApplicationMonitor()
-        self.monitor = monitor
-        monitor.onChange = { [weak self, weak monitor] in
-            self?.statusItem?.button?.toolTip = monitor?.warning ??
-                (monitor?.state.preferences.enabled == true ? "EcoGuard — observing applications" : "EcoGuard — monitoring paused")
+        let monitor = ApplicationMonitor(); self.monitor = monitor
+        monitor.onChange = { [weak self] in self?.updateUI() }
+        recommendation.onAction = { [weak self] action in
+            guard let self, let app = self.recommendedApp else { return }
+            self.perform(action, for: app)
         }
-
-        let menu = NSMenu()
-        menu.delegate = self
+        let menu = NSMenu(); menu.delegate = self
         item.menu = menu; statusItem = item
         monitor.start()
     }
 
+    private func updateUI() {
+        guard let monitor else { return }
+        statusItem?.button?.toolTip = monitor.warning ??
+            (monitor.state.preferences.enabled ? "EcoGuard — observing enrolled apps" : "EcoGuard — monitoring paused")
+        settings?.update(preferences: monitor.state.preferences, rows: monitor.applicationRows,
+            warning: monitor.warning, activeSuspensions: monitor.activeSuspensionCount)
+        if let app = recommendedApp, (try? monitor.validateRecommendation(app)) == nil { hideRecommendation() }
+        if let current = recommendedApp,
+           let latest = monitor.applications.first(where: { $0.sample.identity == current.sample.identity }) {
+            recommendedApp = latest
+            recommendation.configure(application: latest, idleMinutes: monitor.state.preferences.idleMinutes)
+        }
+        guard !presenting, interactionDepth == 0, !menuTracking, settings?.window?.isVisible != true,
+              recommendedApp == nil, let app = monitor.nextRecommendation() else { return }
+        presenting = true; defer { presenting = false }
+        do {
+            try monitor.validateRecommendation(app)
+            recommendedApp = app; recommendation.configure(application: app, idleMinutes: monitor.state.preferences.idleMinutes)
+            recommendation.present(on: statusItem?.button?.window?.screen)
+            guard recommendation.window?.isVisible == true else { hideRecommendation(); return }
+            try monitor.recordRecommendation(app)
+        } catch {
+            hideRecommendation()
+            statusItem?.button?.toolTip = monitor.warning ?? message(for: error)
+        }
+    }
+
+    func menuWillOpen(_ menu: NSMenu) { menuTracking = true }
+    func menuDidClose(_ menu: NSMenu) { menuTracking = false }
     func menuNeedsUpdate(_ menu: NSMenu) {
+        menuTracking = true
+        monitor?.refreshApplications()
         menu.removeAllItems()
+        guard let monitor else { return }
         menu.addItem(label("EcoGuard \(BuildInfo().version)"))
-        if let monitor {
-            menu.addItem(label("Observed applications: \(monitor.decisions.count)"))
-            menu.addItem(label("Recommendation candidates: \(monitor.decisions.filter { $0.1 == .candidate }.count)"))
-            let toggle = NSMenuItem(title: monitor.state.preferences.enabled ? "Pause monitoring" : "Resume monitoring",
-                                    action: #selector(toggleMonitoring), keyEquivalent: "")
-            toggle.target = self; menu.addItem(toggle)
-            if let warning = monitor.warning {
-                let item = label("Local data warning — see About EcoGuard")
-                item.toolTip = warning; menu.addItem(item)
+        menu.addItem(ActionMenuItem(monitor.state.preferences.enabled ? "Pause monitoring" : "Resume monitoring") { [weak self] in
+            self?.interact { try monitor.setEnabled(!monitor.state.preferences.enabled) }
+        })
+        menu.addItem(ActionMenuItem("Settings…", key: ",") { [weak self] in self?.openSettings() })
+        if monitor.warning != nil { menu.addItem(label("Local data warning — see Settings")) }
+        menu.addItem(.separator())
+        menu.addItem(label("Recommendation candidates: \(monitor.decisions.filter { $0.1 == .candidate }.count)"))
+        let review = ActionMenuItem("Review recommendation…") { [weak self] in
+            guard let self, let app = self.recommendedApp else { return }
+            guard (try? monitor.validateRecommendation(app)) != nil else { self.hideRecommendation(); return }
+            self.recommendation.present(on: self.statusItem?.button?.window?.screen, keyboardRequested: true)
+        }
+        review.isEnabled = recommendedApp != nil; menu.addItem(review)
+        let apps = NSMenuItem(title: "Applications (\(monitor.applicationRows.count))", action: nil, keyEquivalent: "")
+        let appMenu = NSMenu(); appMenu.autoenablesItems = false
+        for row in monitor.applicationRows { appMenu.addItem(applicationItem(row)) }
+        if appMenu.items.isEmpty { appMenu.addItem(label("No observable applications")) }
+        apps.submenu = appMenu; menu.addItem(apps)
+        let suspended = NSMenuItem(title: "Suspended apps (\(monitor.activeSuspensionCount))", action: nil, keyEquivalent: "")
+        let leases = NSMenu()
+        for identity in monitor.activeSuspensions {
+            let name = monitor.applications.first { $0.sample.identity == identity }?.displayName ?? "PID \(identity.pid)"
+            leases.addItem(ActionMenuItem("Resume \(name)") { [weak self] in self?.interact { try monitor.resumeApplication(identity) } })
+        }
+        if leases.items.isEmpty { leases.addItem(label("No active suspension leases")) }
+        suspended.submenu = leases; menu.addItem(suspended)
+        menu.addItem(ActionMenuItem("Resume all") { [weak self] in self?.interact { try monitor.resumeAll() } })
+        menu.addItem(.separator())
+        menu.addItem(ActionMenuItem("Export local data…") { [weak self] in self?.exportData() })
+        menu.addItem(ActionMenuItem("Reset local data…") { [weak self] in self?.resetData() })
+        menu.addItem(label("CPU/RSS: main process · Network/power: system"))
+        menu.addItem(.separator())
+        menu.addItem(ActionMenuItem("About EcoGuard…") { [weak self] in self?.showAbout() })
+        menu.addItem(ActionMenuItem("Quit EcoGuard", key: "q") { NSApp.terminate(nil) })
+        menu.autoenablesItems = false
+    }
+
+    private func applicationItem(_ row: DesktopApplicationRow) -> NSMenuItem {
+        let item = NSMenuItem(title: row.name, action: nil, keyEquivalent: "")
+        let submenu = NSMenu(); submenu.autoenablesItems = false
+        submenu.addItem(label(row.resources)); submenu.addItem(label(row.bundleIdentifier))
+        let enroll = ActionMenuItem(row.enrolled ? "Unenroll app" : "Enroll for recommendations") { [weak self] in
+            self?.setEnrollment(row, enrolled: !row.enrolled)
+        }
+        enroll.isEnabled = row.enrolled || row.canEnroll; submenu.addItem(enroll)
+        submenu.addItem(ActionMenuItem(row.protected ? "Remove explicit protection" : "Protect app") { [weak self] in
+            self?.interact { try self?.monitor?.setProtected(!row.protected, bundleID: row.bundleIdentifier) }
+        })
+        if let app = row.application {
+            submenu.addItem(ActionMenuItem("Show app") { [weak self] in self?.perform(.showApplication, for: app) })
+            let lower = ActionMenuItem("Lower priority…") { [weak self] in self?.perform(.lowerPriority, for: app) }
+            let suspend = ActionMenuItem("Pause for 60 seconds…") { [weak self] in self?.perform(.suspend, for: app) }
+            lower.isEnabled = (row.decision == .candidate || row.decision == .cooldown) &&
+                monitor?.activeSuspensions.contains(app.sample.identity) != true
+            suspend.isEnabled = lower.isEnabled
+            submenu.addItem(lower); submenu.addItem(suspend)
+            if !row.canEnroll { submenu.addItem(label("Built-in safety protection applies")) }
+        }
+        item.submenu = submenu; return item
+    }
+
+    private func openSettings() {
+        hideRecommendation()
+        interactionDepth += 1; defer { interactionDepth -= 1 }
+        if settings == nil {
+            let controller = SettingsWindowController(); settings = controller
+            controller.onEnabled = { [weak self] enabled in self?.interact { try self?.monitor?.setEnabled(enabled) } }
+            controller.onIdleMinutes = { [weak self] minutes in self?.interact {
+                try self?.monitor?.setIdleMinutes(minutes); self?.settings?.showFeedback("Inactivity threshold saved. Fresh observation grace has started.")
+            } }
+            controller.onEnrollment = { [weak self] row, enabled in self?.setEnrollment(row, enrolled: enabled) }
+            controller.onProtection = { [weak self] id, enabled in self?.interact { try self?.monitor?.setProtected(enabled, bundleID: id) } }
+            controller.onRefresh = { [weak self] in self?.monitor?.refreshApplications() }
+            controller.onExport = { [weak self] in self?.exportData() }
+            controller.onReset = { [weak self] in self?.resetData() }
+        }
+        monitor?.refreshApplications(); updateUI()
+        NSApp.activate(ignoringOtherApps: true); settings?.showWindow(nil); settings?.window?.makeKeyAndOrderFront(nil)
+    }
+
+    private func setEnrollment(_ row: DesktopApplicationRow, enrolled: Bool) {
+        interact {
+            if enrolled, let app = row.application { try monitor?.setEnrolled(true, application: app) }
+            else { try monitor?.unenroll(bundleID: row.bundleIdentifier) }
+        }
+    }
+
+    private func perform(_ action: RecommendationAction, for app: ApplicationObservation) {
+        hideRecommendation()
+        interact {
+            guard let monitor else { return }
+            switch action {
+            case .lowerPriority:
+                guard confirm("Lower priority for \(app.displayName)?", detail: ApplicationMonitor.lowerPriorityWarning, button: "Lower priority") else { return }
+                try monitor.lowerPriority(app, acknowledged: true)
+            case .suspend:
+                guard confirm("Pause \(app.displayName)?", detail: SuspensionConfirmation.warning, button: "Pause for 60 seconds") else { return }
+                try monitor.suspend(app, confirmation: SuspensionConfirmation(identity: app.sample.identity))
+            case .showApplication: try monitor.showApplication(app)
+            case .protect:
+                guard let id = app.sample.bundleIdentifier else { return }
+                try monitor.setProtected(true, bundleID: id)
+            case .dismiss: try monitor.recordRecommendation(app, dismissed: true)
             }
         }
-        menu.addItem(label("Active suspension leases: \(monitor?.activeSuspensionCount ?? 0)"))
-        let resume = NSMenuItem(title: "Resume all", action: #selector(resumeAll), keyEquivalent: "")
-        resume.target = self; menu.addItem(resume)
-        menu.addItem(label("Action controls arrive with enrollment settings"))
-        menu.addItem(.separator())
-        let about = NSMenuItem(title: "About EcoGuard…", action: #selector(showAbout), keyEquivalent: "")
-        about.target = self; menu.addItem(about)
-        let quit = NSMenuItem(title: "Quit EcoGuard", action: #selector(quitApp), keyEquivalent: "q")
-        quit.target = self; menu.addItem(quit)
+    }
+
+    private func hideRecommendation() { recommendation.hide(); recommendedApp = nil }
+
+    private func exportData() {
+        interact {
+            let picker = NSSavePanel()
+            picker.title = "Export EcoGuard local data"; picker.nameFieldStringValue = "EcoGuard-native.json"
+            picker.allowedContentTypes = [.json]
+            picker.message = "Includes local preferences, app identifiers, executable paths, main-process samples and action history. No page content or typed text."
+            NSApp.activate(ignoringOtherApps: true)
+            guard picker.runModal() == .OK, let url = picker.url, let data = try monitor?.exportJSON() else { return }
+            try data.write(to: url, options: .atomic)
+            settings?.showFeedback("Export saved to \(url.lastPathComponent).")
+        }
+    }
+
+    private func resetData() {
+        hideRecommendation()
+        interact {
+            let alert = NSAlert(); alert.messageText = "Reset EcoGuard local data?"
+            alert.informativeText = "Clear history removes native event history and keeps preferences and samples. Reset all removes native preferences, enrollment, protection, samples and history, restores the 30-minute threshold and leaves monitoring paused. Both resume EcoGuard suspension leases first. The browser extension and previous export files are unaffected."
+            alert.addButton(withTitle: "Cancel"); alert.addButton(withTitle: "Clear history"); alert.addButton(withTitle: "Reset all and pause")
+            NSApp.activate(ignoringOtherApps: true)
+            let result = alert.runModal()
+            guard result == .alertSecondButtonReturn || result == .alertThirdButtonReturn else { return }
+            try monitor?.resetLocalData(result == .alertSecondButtonReturn ? .history : .all)
+            settings?.showFeedback(result == .alertSecondButtonReturn ? "Native history cleared." : "Native data reset. Monitoring is paused.")
+        }
+    }
+
+    private func confirm(_ title: String, detail: String, button: String) -> Bool {
+        let alert = NSAlert(); alert.messageText = title; alert.informativeText = detail
+        alert.addButton(withTitle: "Cancel"); alert.addButton(withTitle: button)
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    private func interact(_ work: () throws -> Void) {
+        hideRecommendation()
+        interactionDepth += 1; defer { interactionDepth -= 1; updateUI() }
+        do { try work() }
+        catch {
+            let detail = message(for: error)
+            settings?.showFeedback(detail, error: true)
+            let alert = NSAlert(); alert.messageText = "EcoGuard could not complete this action"
+            alert.informativeText = detail; NSApp.activate(ignoringOtherApps: true); alert.runModal()
+        }
+    }
+
+    private func message(for error: Error) -> String {
+        if let action = error as? ProcessActionError {
+            switch action {
+            case .ineligible: return "The app is no longer eligible. It may be active, protected, recently used or below the resource threshold. Refresh the apps and review its state."
+            case .confirmationRequired, .staleConfirmation: return "This confirmation has expired or belongs to another process. Review the app and confirm again."
+            case .identityChanged, .targetExited: return "The original app process has exited or changed. Refresh the apps before trying again."
+            case .alreadyLeased: return "This app already has a suspension lease, or the lease limit has been reached. Use Resume all."
+            case .watchdogUnavailable, .watchdogProtocol: return "The independent resume watchdog could not be armed. EcoGuard refused the pause. Rebuild or reinstall the complete app bundle."
+            case .resumeFailed: return "EcoGuard could not confirm recovery. Try Resume all again; an intact watchdog also attempts recovery on its deadline."
+            case .systemCall(let code): return "macOS refused the priority change (code \(code)). No elevated privileges are requested."
+            }
+        }
+        return "The operation failed: \(error). Local data or the selected file may be unavailable."
     }
 
     private func label(_ text: String) -> NSMenuItem {
-        let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
-        item.isEnabled = false
-        return item
+        let item = NSMenuItem(title: text, action: nil, keyEquivalent: ""); item.isEnabled = false; return item
     }
-
-    @objc private func showAbout() {
-        let alert = NSAlert()
-        alert.messageText = "EcoGuard \(BuildInfo().version)"
-        alert.informativeText = "EcoGuard observes regular user applications every 15 seconds and tracks foreground activity. Local observations and events are bounded to 1000 each. Guarded priority and suspension APIs with independent recovery are ready. Enrollment controls, recommendation panels and action buttons arrive in chunk 10. Resume all remains available in the menu. CPU/RSS describe main processes; network and power readings from --sample are system observations."
-        if let warning = monitor?.warning { alert.informativeText += "\n\n" + warning }
-        alert.addButton(withTitle: "OK")
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
-    }
-
-    @objc private func toggleMonitoring() {
-        guard let monitor else { return }
-        do { try monitor.setEnabled(!monitor.state.preferences.enabled) }
-        catch {
-            let alert = NSAlert()
-            alert.messageText = "Could not save monitoring preference"
-            alert.informativeText = String(describing: error)
-            alert.runModal()
+    private func showAbout() {
+        interact {
+            let alert = NSAlert(); alert.messageText = "EcoGuard \(BuildInfo().version)"
+            alert.informativeText = "Local resource management for explicitly enrolled apps. Monitoring checks about every 15 seconds; routine behavior only recommends. Priority changes require approval, and a confirmed pause has an independent 60-second resume watchdog. CPU/RSS cover main processes; network/power are system observations. No telemetry or server."
+            alert.addButton(withTitle: "OK"); NSApp.activate(ignoringOtherApps: true); alert.runModal()
         }
     }
-
-    func applicationWillTerminate(_ notification: Notification) { monitor?.stop() }
-
-    @objc private func resumeAll() {
-        do { try monitor?.resumeAll() }
-        catch {
-            let alert = NSAlert()
-            alert.messageText = "Could not confirm all resumes"
-            alert.informativeText = String(describing: error)
-            alert.runModal()
-        }
-    }
-
-    @objc private func quitApp() { NSApp.terminate(nil) }
+    func applicationWillTerminate(_ notification: Notification) { hideRecommendation(); monitor?.stop() }
 }

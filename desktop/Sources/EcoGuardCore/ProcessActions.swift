@@ -134,6 +134,7 @@ final class ProcessActionController {
     private var consumedConfirmations: [UUID: UInt64] = [:]
     var onEvent: ((DesktopEvent) throws -> Void)?
     var activeCount: Int { leases.count }
+    var activeIdentities: [ProcessIdentity] { leases.values.map(\.identity) }
 
     init(watchdogURL: URL? = nil) {
         self.watchdogURL = watchdogURL ?? Bundle.main.executableURL!.deletingLastPathComponent()

@@ -3,11 +3,14 @@ import Foundation
 public struct BuildInfo: Encodable {
     public let name = "EcoGuard"
     public let version = "0.1.0"
-    public let milestone = "Guarded native actions and suspension watchdog (chunk 09)"
+    public let milestone = "Menu bar controls and recommendation panel (chunk 10)"
     public let minimumMacOS = "13.0"
     public let automaticCleanupAvailable = false
     public let processActionsAvailable = true
-    public let processActionControlsAvailable = false
+    public let processActionControlsAvailable = true
+    public let recommendationsAvailable = true
+    public let settingsControlsAvailable = true
+    public let dataControlsAvailable = true
     public let suspensionWatchdogAvailable = true
     public let resourceSamplingAvailable = true
     public let periodicMonitoringAvailable = true

@@ -16,10 +16,11 @@ let package = Package(
         ),
         .executableTarget(
             name: "EcoGuard",
-            dependencies: ["EcoGuardCore"],
+            dependencies: ["EcoGuardCore", "EcoGuardUI"],
             linkerSettings: [.linkedFramework("AppKit")]
         ),
         .executableTarget(name: "EcoGuardWatchdog", dependencies: ["CResource"]),
-        .testTarget(name: "EcoGuardCoreTests", dependencies: ["EcoGuardCore", "CResource"])
+        .target(name: "EcoGuardUI", dependencies: ["EcoGuardCore"], linkerSettings: [.linkedFramework("AppKit")]),
+        .testTarget(name: "EcoGuardCoreTests", dependencies: ["EcoGuardCore", "EcoGuardUI", "CResource"])
     ]
 )

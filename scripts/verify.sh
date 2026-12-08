@@ -19,7 +19,10 @@ status = json.loads(result.stdout)
 assert status['version'] == '0.1.0'
 assert status['automaticCleanupAvailable'] is False
 assert status['processActionsAvailable'] is True
-assert status['processActionControlsAvailable'] is False
+assert status['processActionControlsAvailable'] is True
+assert status['recommendationsAvailable'] is True
+assert status['settingsControlsAvailable'] is True
+assert status['dataControlsAvailable'] is True
 assert status['suspensionWatchdogAvailable'] is True
 assert (binary.parent / 'EcoGuardWatchdog').is_file()
 assert status['resourceSamplingAvailable'] is True

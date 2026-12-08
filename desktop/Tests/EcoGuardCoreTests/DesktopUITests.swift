@@ -1,0 +1,114 @@
+import AppKit
+import CResource
+import Darwin
+import XCTest
+@testable import EcoGuardCore
+@testable import EcoGuardUI
+
+final class DesktopUITests: XCTestCase {
+    private func observation() throws -> ApplicationObservation {
+        var raw = EGProcessIdentity(); raw.pid = 123; raw.uid = getuid(); raw.start_seconds = 1
+        let path = "/Applications/Research Workload.app/Contents/MacOS/Workload"
+        withUnsafeMutableBytes(of: &raw.executable_path) { destination in
+            for (index, byte) in path.utf8CString.enumerated() { destination[index] = UInt8(bitPattern: byte) }
+        }
+        return ApplicationObservation(sample: ProcessSample(timestampMilliseconds: 1, monotonicNanoseconds: 1,
+            identity: try ProcessIdentity(raw), bundleIdentifier: "org.example.ResearchWorkload",
+            userCPUNanoseconds: 0, systemCPUNanoseconds: 0, residentBytes: 256 * 1_048_576, cpuPercentOfOneCore: 3.2),
+            bundlePath: "/Applications/Research Workload.app", isRegular: true)
+    }
+    private func descendants(_ root: NSView) -> [NSView] { [root] + root.subviews.flatMap(descendants) }
+    private func snapshot(_ root: NSView, name: String) throws {
+        let appearance = try XCTUnwrap(NSAppearance(named: .aqua))
+        root.window?.appearance = appearance
+        root.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(root.bitmapImageRepForCachingDisplay(in: root.bounds))
+        appearance.performAsCurrentDrawingAppearance {
+            // A content-view cache excludes NSWindow's opaque background.
+            if !(root is NSVisualEffectView) {
+                root.wantsLayer = true; root.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+            }
+            root.cacheDisplay(in: root.bounds, to: rep)
+        }
+        let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        let project = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let directory = project.appendingPathComponent("build/desktop-ui")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try data.write(to: directory.appendingPathComponent(name + ".png"))
+        XCTAssertGreaterThan(data.count, 1000)
+    }
+    private func assertControlsFit(_ view: NSView, in root: NSView, file: StaticString = #filePath, line: UInt = #line) {
+        if view is NSScrollView { return } // Table cells are intentionally clipped by the viewport.
+        if view is NSControl, !view.isHidden {
+            let frame = view.convert(view.bounds, to: root)
+            XCTAssertTrue(root.bounds.insetBy(dx: -1, dy: -1).contains(frame), "Control outside content: \(view) \(frame)", file: file, line: line)
+        }
+        for child in view.subviews { assertControlsFit(child, in: root, file: file, line: line) }
+    }
+    func testSettingsSnapshotAndUnsavedThresholdSurvivesObservationRefresh() throws {
+        _ = NSApplication.shared
+        let controller = SettingsWindowController()
+        let app = try observation()
+        let preferences = DesktopPreferences()
+        let rows = DesktopApplicationRow.make(applications: [app], decisions: [(app, .idle)],
+            preferences: preferences, userID: getuid(), ownPID: 999)
+        controller.update(preferences: preferences, rows: rows, warning: nil, activeSuspensions: 0)
+        let root = try XCTUnwrap(controller.window?.contentView)
+        let field = try XCTUnwrap(descendants(root).compactMap { $0 as? NSTextField }.first { $0.isEditable })
+        field.stringValue = "45"
+        controller.update(preferences: preferences, rows: rows, warning: nil, activeSuspensions: 0)
+        XCTAssertEqual(field.stringValue, "45")
+        try snapshot(root, name: "settings")
+        assertControlsFit(root, in: root)
+        XCTAssertFalse(try XCTUnwrap(controller.window).isVisible)
+        controller.close()
+    }
+    func testSettingsRejectsInvalidThresholdAndRoutesCheckboxToSnapshotIdentity() throws {
+        _ = NSApplication.shared
+        let controller = SettingsWindowController(); let app = try observation()
+        let preferences = DesktopPreferences()
+        let rows = DesktopApplicationRow.make(applications: [app], decisions: [], preferences: preferences, userID: getuid(), ownPID: 999)
+        controller.update(preferences: preferences, rows: rows, warning: nil, activeSuspensions: 0)
+        let root = try XCTUnwrap(controller.window?.contentView)
+        let field = try XCTUnwrap(descendants(root).compactMap { $0 as? NSTextField }.first { $0.isEditable })
+        let save = try XCTUnwrap(descendants(root).compactMap { $0 as? NSButton }.first { $0.title == "Save" })
+        var saved: Int?; controller.onIdleMinutes = { saved = $0 }
+        field.stringValue = "0"; save.performClick(nil); XCTAssertNil(saved)
+        field.stringValue = "5.5"; save.performClick(nil); XCTAssertNil(saved)
+        field.stringValue = "45"; save.performClick(nil); XCTAssertEqual(saved, 45)
+        let table = try XCTUnwrap(descendants(root).compactMap { $0 as? NSTableView }.first)
+        let column = try XCTUnwrap(table.tableColumns.first { $0.identifier.rawValue == "enrolled" })
+        let button = try XCTUnwrap(controller.tableView(table, viewFor: column, row: 0) as? NSButton)
+        var target: ProcessIdentity?
+        controller.onEnrollment = { row, enrolled in target = row.application?.sample.identity; XCTAssertTrue(enrolled) }
+        button.performClick(nil); XCTAssertEqual(target, app.sample.identity)
+        controller.close()
+    }
+    func testRecommendationSnapshotAndAllActionsAreExplicitButtons() throws {
+        _ = NSApplication.shared
+        let controller = RecommendationPanelController(); controller.configure(application: try observation())
+        let panel = try XCTUnwrap(controller.window as? NSPanel)
+        XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel)); XCTAssertFalse(panel.canBecomeMain)
+        XCTAssertTrue(panel.becomesKeyOnlyIfNeeded); XCTAssertFalse(panel.isVisible)
+        let root = try XCTUnwrap(panel.contentView)
+        try snapshot(root, name: "recommendation")
+        assertControlsFit(root, in: root)
+        let buttons = descendants(root).compactMap { $0 as? NSButton }
+        XCTAssertEqual(buttons.count, 5)
+        var actions: [RecommendationAction] = []; controller.onAction = { actions.append($0) }
+        for button in buttons { button.performClick(nil) }
+        XCTAssertEqual(actions.count, 5)
+        XCTAssertEqual(buttons.filter { $0.keyEquivalent == "\u{1b}" }.count, 1)
+        controller.hide(); XCTAssertFalse(panel.isVisible)
+    }
+    func testActionMenuItemInvokesOnlyWhenSelected() throws {
+        _ = NSApplication.shared
+        let item = ActionMenuItem("Resume all") {}
+        var calls = 0
+        let selected = ActionMenuItem("Test") { calls += 1 }
+        XCTAssertEqual(calls, 0)
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(selected.action), to: selected.target, from: selected))
+        XCTAssertEqual(calls, 1); XCTAssertEqual(item.title, "Resume all")
+    }
+}

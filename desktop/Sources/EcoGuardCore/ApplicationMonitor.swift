@@ -5,17 +5,24 @@ public final class ApplicationMonitor {
     public private(set) var state: DesktopState
     public private(set) var warning: String?
     public private(set) var decisions: [(ApplicationObservation, ApplicationDecision)] = []
+    public private(set) var applications: [ApplicationObservation] = []
     public var onChange: (() -> Void)?
     private let store: DesktopStore
     private let workspace: NSWorkspace
     private let sampler = ProcessSampler()
     private var activity = ApplicationActivityTracker()
+    private var recommendationGate = RecommendationGate()
     private var previous: [Int32: ProcessSample] = [:]
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var sessionAvailable = true
     private let actions = ProcessActionController()
     public var activeSuspensionCount: Int { actions.activeCount }
+    public var activeSuspensions: [ProcessIdentity] { actions.activeIdentities }
+    public var applicationRows: [DesktopApplicationRow] {
+        DesktopApplicationRow.make(applications: applications, decisions: decisions,
+            preferences: state.preferences, userID: getuid(), ownPID: getpid())
+    }
     public static let lowerPriorityWarning = ProcessActionController.priorityWarning
 
     public init(store: DesktopStore = DesktopStore(), workspace: NSWorkspace = .shared) {
@@ -75,6 +82,7 @@ public final class ApplicationMonitor {
         var updated = state
         updated.preferences.enabled = enabled
         try store.save(updated)
+        if enabled { warning = nil }
         state = updated; resetObservations(); tick()
     }
 
@@ -84,7 +92,7 @@ public final class ApplicationMonitor {
         var updated = state
         updated.preferences.idleMinutes = minutes
         try store.save(updated)
-        state = updated; resetObservations()
+        state = updated; resetObservations(); tick()
     }
 
     public func setEnrolled(_ enrolled: Bool, application: ApplicationObservation) throws {
@@ -93,12 +101,18 @@ public final class ApplicationMonitor {
               !enrolled || ApplicationPolicy.enrollmentDecision(application, userID: getuid(), ownPID: getpid()) == nil else {
             throw DesktopStoreError.invalidState
         }
+        if enrolled {
+            let fresh = try liveObservation(for: application)
+            guard ApplicationPolicy.enrollmentDecision(fresh, userID: getuid(), ownPID: getpid()) == nil else {
+                throw DesktopStoreError.invalidState
+            }
+        }
         if !enrolled { try actions.resume(where: { _, bundle in bundle == id }, reason: "unenrolled") }
         var updated = state
         updated.preferences.enrolledBundleIDs.removeAll { $0 == id }
         if enrolled { updated.preferences.enrolledBundleIDs.append(id) }
         try store.save(updated)
-        state = updated; resetObservations()
+        state = updated; resetObservations(); tick()
     }
 
     public func setProtected(_ protected: Bool, bundleID: String) throws {
@@ -108,7 +122,76 @@ public final class ApplicationMonitor {
         updated.preferences.protectedBundleIDs.removeAll { $0 == bundleID }
         if protected { updated.preferences.protectedBundleIDs.append(bundleID) }
         try store.save(updated)
-        state = updated; resetObservations()
+        state = updated; resetObservations(); tick()
+    }
+
+    public func unenroll(bundleID: String) throws {
+        precondition(Thread.isMainThread)
+        try actions.resume(where: { _, bundle in bundle == bundleID }, reason: "unenrolled")
+        var updated = state
+        updated.preferences.enrolledBundleIDs.removeAll { $0 == bundleID }
+        try store.save(updated)
+        state = updated; resetObservations(); tick()
+    }
+
+    // User-requested refresh remains available while periodic monitoring is paused.
+    public func refreshApplications() {
+        precondition(Thread.isMainThread)
+        if state.preferences.enabled { tick() }
+        else { applications = observeApplications(); onChange?() }
+    }
+
+    public func exportJSON() throws -> Data {
+        precondition(Thread.isMainThread)
+        return try state.exportJSON()
+    }
+
+    public func resetLocalData(_ scope: DesktopResetScope) throws {
+        precondition(Thread.isMainThread)
+        try resumeAll(reason: "localReset")
+        let updated = state.reset(scope)
+        try store.save(updated)
+        state = updated; warning = nil
+        activity = ApplicationActivityTracker(); recommendationGate = RecommendationGate()
+        resetObservations()
+        // Keep a full reset empty and paused until an explicit resume or refresh.
+        if scope == .all { applications = [] }
+        onChange?()
+    }
+
+    public func nextRecommendation() -> ApplicationObservation? {
+        precondition(Thread.isMainThread)
+        let now = DispatchTime.now().uptimeNanoseconds
+        guard state.preferences.enabled, sessionAvailable, recommendationGate.permits(now: now) else { return nil }
+        return RecommendationSelection.select(decisions: decisions, now: now,
+            lastActive: { activity.lastActive(for: $0) }, lastRecommendation: { activity.lastRecommendation(for: $0) },
+            excluded: actions.activeIdentities)
+    }
+
+    public func validateRecommendation(_ app: ApplicationObservation) throws {
+        precondition(Thread.isMainThread)
+        guard !actions.activeIdentities.contains(app.sample.identity) else { throw ProcessActionError.alreadyLeased }
+        try actionContext(for: app).validate(expected: app)
+    }
+
+    // Call only once the panel is visible, or when its Dismiss control is used.
+    public func recordRecommendation(_ app: ApplicationObservation, dismissed: Bool = false) throws {
+        precondition(Thread.isMainThread)
+        guard let bundle = app.sample.bundleIdentifier else { throw DesktopStoreError.invalidState }
+        try record(DesktopEvent(timestampMilliseconds: Int64(Date().timeIntervalSince1970 * 1000),
+            identity: app.sample.identity, bundleIdentifier: bundle, action: dismissed ? .dismissed : .recommendation,
+            status: .succeeded, reason: dismissed ? "userDismissed" : "idleResourceUse"))
+        let now = DispatchTime.now().uptimeNanoseconds
+        activity.recordRecommendation(for: bundle, now: now)
+        if !dismissed { recommendationGate.record(now: now) }
+    }
+
+    public func showApplication(_ app: ApplicationObservation) throws {
+        precondition(Thread.isMainThread)
+        _ = try liveObservation(for: app)
+        try actions.resume(where: { identity, _ in identity == app.sample.identity }, reason: "showApplication")
+        guard let running = NSRunningApplication(processIdentifier: app.sample.identity.pid),
+              running.activate(options: [.activateIgnoringOtherApps]) else { throw ResourceReadError.unavailable }
     }
 
     private func resetObservations() {
@@ -118,6 +201,12 @@ public final class ApplicationMonitor {
     public func resumeAll(reason: String = "userRequested") throws {
         precondition(Thread.isMainThread)
         try actions.resume(reason: reason)
+        onChange?()
+    }
+
+    public func resumeApplication(_ identity: ProcessIdentity) throws {
+        precondition(Thread.isMainThread)
+        try actions.resume(where: { target, _ in target == identity }, reason: "userRequested")
         onChange?()
     }
 
@@ -135,19 +224,28 @@ public final class ApplicationMonitor {
         onChange?()
     }
 
-    private func actionContext(for app: ApplicationObservation) throws -> ActionContext {
+    private func liveObservation(for app: ApplicationObservation) throws -> ApplicationObservation {
         let pid = app.sample.identity.pid
-        guard sessionAvailable, let running = NSRunningApplication(processIdentifier: pid),
+        guard let running = NSRunningApplication(processIdentifier: pid),
               !running.isTerminated, running.activationPolicy == .regular else {
             throw ProcessActionError.ineligible(.unknownIdentity)
         }
         let sample = try sampler.sample(pid: pid, expectedIdentity: app.sample.identity, previous: previous[pid])
         guard running.executableURL?.standardizedFileURL.resolvingSymlinksInPath().path == sample.identity.executablePath,
-              running.bundleIdentifier == sample.bundleIdentifier else { throw ProcessActionError.identityChanged }
+              running.bundleIdentifier == sample.bundleIdentifier,
+              sample.bundleIdentifier == app.sample.bundleIdentifier else { throw ProcessActionError.identityChanged }
         let observation = ApplicationObservation(sample: sample,
             bundlePath: running.bundleURL?.standardizedFileURL.resolvingSymlinksInPath().path, isRegular: true)
+        guard observation.bundlePath == app.bundlePath else { throw ProcessActionError.identityChanged }
+        return observation
+    }
+
+    private func actionContext(for app: ApplicationObservation) throws -> ActionContext {
+        guard sessionAvailable else { throw ProcessActionError.ineligible(.foregroundUnknown) }
+        let live = try liveObservation(for: app)
+        let observation = live.withRecentResourceEvidence(previous[live.sample.identity.pid], now: DispatchTime.now().uptimeNanoseconds)
         return ActionContext(application: observation, preferences: state.preferences, foreground: foregroundIdentity(),
-            lastActive: activity.lastActive(for: sample.identity), now: DispatchTime.now().uptimeNanoseconds)
+            lastActive: activity.lastActive(for: observation.sample.identity), now: DispatchTime.now().uptimeNanoseconds)
     }
 
     private func record(_ event: DesktopEvent) throws {
@@ -176,17 +274,8 @@ public final class ApplicationMonitor {
         precondition(Thread.isMainThread)
         recover { try actions.collectFinished() }
         guard state.preferences.enabled, sessionAvailable else { resetObservations(); return }
-        var apps: [ApplicationObservation] = []
-        var next: [Int32: ProcessSample] = [:]
-        for running in workspace.runningApplications.filter({ $0.activationPolicy == .regular && !$0.isTerminated }).prefix(256) {
-            guard let sample = try? sampler.sample(pid: running.processIdentifier, previous: previous[running.processIdentifier]) else { continue }
-            // Cross-check Workspace metadata against the libproc main-executable identity.
-            let executable = running.executableURL?.standardizedFileURL.resolvingSymlinksInPath().path
-            let path = running.bundleURL?.standardizedFileURL.resolvingSymlinksInPath().path
-            guard executable == sample.identity.executablePath, running.bundleIdentifier == sample.bundleIdentifier else { continue }
-            next[sample.identity.pid] = sample
-            apps.append(ApplicationObservation(sample: sample, bundlePath: path, isRegular: true))
-        }
+        let apps = observeApplications()
+        applications = apps
         let front = foregroundIdentity()
         let now = DispatchTime.now().uptimeNanoseconds
         activity.observe(apps, foreground: front, now: now)
@@ -195,7 +284,7 @@ public final class ApplicationMonitor {
                 foreground: front, lastActive: activity.lastActive(for: app.sample.identity),
                 lastRecommendation: app.sample.bundleIdentifier.flatMap { activity.lastRecommendation(for: $0) }, now: now))
         }
-        previous = next
+        previous = Dictionary(uniqueKeysWithValues: apps.map { ($0.sample.identity.pid, $0.sample) })
         state.append(samples: apps.map(\.sample))
         do { try store.save(state) }
         catch {
@@ -204,5 +293,18 @@ public final class ApplicationMonitor {
             recover { try actions.resume(reason: "storageFailed") }
         }
         onChange?()
+    }
+
+    private func observeApplications() -> [ApplicationObservation] {
+        var apps: [ApplicationObservation] = []
+        for running in workspace.runningApplications.filter({ $0.activationPolicy == .regular && !$0.isTerminated }).prefix(256) {
+            guard let sample = try? sampler.sample(pid: running.processIdentifier, previous: previous[running.processIdentifier]) else { continue }
+            // Cross-check Workspace metadata against the libproc main-executable identity.
+            let executable = running.executableURL?.standardizedFileURL.resolvingSymlinksInPath().path
+            let path = running.bundleURL?.standardizedFileURL.resolvingSymlinksInPath().path
+            guard executable == sample.identity.executablePath, running.bundleIdentifier == sample.bundleIdentifier else { continue }
+            apps.append(ApplicationObservation(sample: sample, bundlePath: path, isRegular: true))
+        }
+        return apps
     }
 }

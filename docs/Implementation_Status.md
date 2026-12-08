@@ -1,5 +1,20 @@
 # EcoGuard Implementation Status
 
+## Ninth code milestone — Chunk 10 complete · 8 December 2026
+
+The native menu, settings, app enrollment/protection, corner recommendation panel, explicit action confirmations, individual/all resume, show-app, local JSON export and scoped reset are implemented. Automatic behavior stops at recommendations. Controlled evaluation workloads remain chunk 11.
+
+- [x] Add a reusable AppKit UI target and native Settings window with enabled state, validated 1–1440-minute inactivity setting, running/saved app rules, main-process CPU/RSS units, refresh, warnings and data controls. Preserve unsaved threshold edits across periodic observations. Permit explicit paused snapshots and removal of offline enrollment/protection rules; built-in protection always overrides.
+- [x] Add menu app submenus and candidate counts, individual suspended-process resume and Resume all. Revalidate identity/Workspace metadata before enrollment and show-app; show-app resumes the original EcoGuard lease before activation. No app quit/force-quit path is added.
+- [x] Present one small nonactivating corner panel with app name, inactivity/resource reason, lower-priority, confirmed pause, show, protect and dismiss. Provide explicit keyboard access through Review recommendation and Escape dismissal. Throttle automatic presentations globally to one per minute and per bundle to thirty minutes after presentation/dismissal; expire panels after a minute and invalidate them when eligibility changes. Suppress presentation during menu tracking/settings/dialogs.
+- [x] Bind buttons to the original process observation and repeat live identity, enrollment/protection, foreground, inactivity and resource checks after Cancel-first confirmations. Retain a completed CPU interval only while its matching sample remains within the five-second freshness limit, with fresh live identity checks; reject stale/future/mismatched evidence.
+- [x] Export a versioned native JSON snapshot only through a requested native save picker. Add explicit history-only and full-reset scope choices; both request lease recovery first, and full reset saves empty paused defaults. Preserve browser data and prior export files. Failed reset writes leave prior state intact.
+- [x] Add deterministic recommendation/resource-evidence/data-control tests and offscreen AppKit layout/callback tests. Record live GUI acceptance separately in `desktop/ACCEPTANCE.md`. No working application receives automated process actions.
+
+Verified on 8 December 2026 on macOS arm64 with `npm run verify`: all 170 browser tests and 65 native tests passed, both release packages built, app/watchdog signatures passed, and packaged CLI capabilities plus live self/system sampling passed. Evidence is in `build/chunk10-verification.log`. The 13 new native tests cover recommendation/resource-evidence freshness, cooldowns, offline rule models, scoped data controls and offscreen AppKit layout/callbacks. Synthetic layouts were rendered and inspected under `build/desktop-ui/`. The initial sandboxed run returned EPERM for existing priority-change tests; the approved run outside the sandbox passed. Offscreen rendering does not establish real focus, screen-reader, picker or sleep/wake behavior; those checks remain explicitly pending in `desktop/ACCEPTANCE.md`.
+
+Next: chunk 11 adds controlled disposable native workloads alongside the existing offline browser fixtures. Resource savings, overhead and battery targets remain unmeasured.
+
 ## Eighth code milestone — Chunk 09 complete · 7 December 2026
 
 Guarded lower-priority and confirmed short-suspension APIs are implemented with a separately packaged resume watchdog. Automatic behavior still stops at candidate evaluation. Enrollment/action buttons and recommendation delivery remain chunk 10.
