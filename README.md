@@ -1,6 +1,6 @@
 # EcoGuard
 
-EcoGuard is a local Chromium extension and macOS menu bar app for managing unused resources. The browser extension automatically unloads eligible idle tabs using page safety checks, session activity tracking and alarm-based scheduling (chunks 03–05). Its popup provides an inactivity threshold, pause/resume, tab/site protection, restore-last-unloaded, manual close-unloaded-tabs, history export and confirmed reset controls. Browser implementation, automated real-Chrome acceptance and local release packaging are complete; the native save-picker check remains manual. Native read-only resource sampling, periodic application observations, inactivity/enrollment policy and bounded local storage are implemented (chunks 07–08). Guarded native action APIs and an independent suspension watchdog are implemented (chunk 09). The native menu, settings, enrollment/protection controls, recommendation panel, action confirmations, export and reset are implemented (chunk 10). Controlled native workloads and resource evaluation follow in chunks 11–13.
+EcoGuard is a local Chromium extension and macOS menu bar app for managing unused resources. The browser extension automatically unloads eligible idle tabs using page safety checks, session activity tracking and alarm-based scheduling (chunks 03–05). Its popup provides an inactivity threshold, pause/resume, tab/site protection, restore-last-unloaded, manual close-unloaded-tabs, history export and confirmed reset controls. Browser implementation, automated real-Chrome acceptance and local release packaging are complete; the native save-picker check remains manual. Native read-only resource sampling, periodic application observations, inactivity/enrollment policy and bounded local storage are implemented (chunks 07–08). Guarded native action APIs and an independent suspension watchdog are implemented (chunk 09). The native menu, settings, enrollment/protection controls, recommendation panel, action confirmations, export and reset are implemented (chunk 10). Offline browser fixtures and a bounded disposable native workload with raw CPU/RSS observations are implemented (chunk 11). Validated paired browser/native import, observed deltas and optional labeled energy modeling are implemented (chunk 12). Full verification/packaging and handoff remain chunks 13–14; resource savings remain unmeasured.
 
 ## Build and verify
 
@@ -10,10 +10,11 @@ Requirements: macOS 13 or later, Apple Command Line Tools with Swift 5.9 or late
 npm run verify
 ```
 
-This validates the extension, runs browser and native sampler tests, builds both components, verifies the native app signature and checks native status plus live self/system sampling. It produces:
+This validates the extension, runs browser, native and evaluation tests, builds both components and the disposable workload, verifies native signatures and checks native status, live self/system sampling and workload lifecycle behavior. It produces:
 
 - `build/EcoGuard.app` — a native menu bar application.
 - `build/extension/` — an unpacked Manifest V3 extension.
+- `build/EcoGuardWorkload.app` — a separate disposable evaluation app, excluded from the menu app bundle.
 
 Individual commands:
 
@@ -23,6 +24,9 @@ npm test
 npm run test:desktop
 npm run build:extension
 npm run build:desktop
+npm run build:workload
+npm run test:workload
+npm run test:evaluation
 ```
 
 For extension-only verification and a ZIP/checksum, use `npm run verify:browser`. Run `npm run test:browser` for isolated real-Chrome acceptance, `npm run fixtures:browser` for offline test pages, and `npm run benchmark:browser -- --smoke` to verify the resource collector. The [standalone browser guide](browser/README.md) covers installation, updates, safety limits, evaluation and removal without building the native app.
@@ -43,6 +47,10 @@ build/EcoGuard.app/Contents/MacOS/EcoGuard --sample
 `--sample` prints two read-only samples of EcoGuard itself, about 250 ms apart, plus system network and power observations as JSON. To sample another accessible process owned by the current user, use `--sample PID`. Invalid arguments return exit code 2; an unavailable process or changed identity returns exit code 1 without a partial report. Nothing is saved unless you redirect the output.
 
 The [native acceptance record](desktop/ACCEPTANCE.md) separates automated policy, action and offscreen layout checks from pending live GUI checks.
+
+For controlled native checks, build and open `build/EcoGuardWorkload.app`. It holds a touched 256 MiB allocation, runs a nominal 50 ms CPU burst each second and exits after twelve minutes. Its window shows the private raw JSON report path. Enroll only this disposable app, then put it in the background to exercise recommendations and explicit actions. The [workload guide](desktop/WORKLOADS.md) covers bounded configuration, short command-line smoke runs, stopping, raw observations and paired-run preparation. Automated checks use small headless workloads and never enroll or control working applications.
+
+For paired summaries, use `npm run evaluate -- manifest.json new-summary.json`. The [evaluation guide](evaluation/README.md) covers native/browser raw imports, alternating pairs, experimental conditions, null measurements, units and optional explicitly modeled energy. Smoke runs validate the tooling; they do not establish savings.
 
 The app uses a local ad hoc signature. It is intended for development on the Mac that builds it, rather than notarized distribution. The Swift build disables SwiftPM's nested build sandbox to work inside restricted development environments; it does not change macOS security settings.
 
@@ -67,7 +75,7 @@ The extension requests `storage`, `tabs`, `alarms` and `downloads`, plus content
 ## Source layout
 
 - `extension/` contains the manifest, service worker, popup, preference service and tests.
-- `desktop/` is a Swift package with an `EcoGuardCore` library and an AppKit executable.
+- `desktop/` is a Swift package with the core/UI libraries, menu app, resume watchdog and a separate disposable workload.
 - `scripts/` contains validation, packaging and verification commands.
 - `docs/Source_Traceability.md` maps the proposal to planned deliverables.
 - `docs/Implementation_Status.md` records completed code milestones and remaining checks.

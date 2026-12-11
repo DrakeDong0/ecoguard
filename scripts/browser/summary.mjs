@@ -5,7 +5,7 @@ export const median = values => {
   const sorted = values.filter(value => value !== null).sort((a, b) => a - b);
   if (!sorted.length) return null;
   const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  return sorted.length % 2 ? sorted[middle] : sorted[middle - 1] / 2 + sorted[middle] / 2;
 };
 const finite = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const nullableMetric = value => value === null || finite(value);
@@ -31,7 +31,7 @@ export function validateRun(run) {
       !finite(run.config.durationSeconds) || run.config.durationSeconds < 1 || !finite(run.config.warmupSeconds) ||
       !finite(Date.parse(run.startedAt)) ||
       !finite(run.elapsedSeconds) || Math.abs(run.elapsedSeconds - run.config.durationSeconds) > Math.max(2, run.config.durationSeconds * 0.05) ||
-      !Array.isArray(run.samples) || run.samples.length < 2 ||
+      !Array.isArray(run.samples) || run.samples.length < 2 || run.samples.length > 10000 ||
       !finite(run.metrics?.cpuSeconds) || !nullableMetric(run.metrics.rssMedianBytes) ||
       !nullableMetric(run.metrics.loopbackBytes) || run.metrics.batteryPercentagePoints !== null ||
       !Number.isInteger(run.discardedTabs) || run.discardedTabs < 0 || run.discardedTabs > run.config.pages) {
@@ -41,17 +41,25 @@ export function validateRun(run) {
     throw new Error('Evaluation requires at least 120 seconds of warmup and 600 seconds of observation.');
   }
   let previous = -1;
+  const lastCPU = new Map();
   for (const sample of run.samples) {
     if (!finite(sample.elapsedSeconds) || sample.elapsedSeconds <= previous ||
+        sample.elapsedSeconds > run.elapsedSeconds + 0.01 ||
         !nullableMetric(sample.rssBytes) || !Array.isArray(sample.processes) || !sample.processes.length ||
         new Set(sample.processes.map(process => process?.id)).size !== sample.processes.length ||
         sample.processes.some(process => !Number.isInteger(process?.id) || process.id < 0 ||
           !finite(process.cpuTime) || typeof process.type !== 'string')) {
       throw new Error('Invalid or nonmonotonic raw browser sample.');
     }
+    for (const process of sample.processes) {
+      if (lastCPU.has(process.id) && process.cpuTime < lastCPU.get(process.id)) {
+        throw new Error('Browser process CPU counter moved backwards, possibly across a sampling gap.');
+      }
+      lastCPU.set(process.id, process.cpuTime);
+    }
     previous = sample.elapsedSeconds;
   }
-  if (Math.abs(previous - run.elapsedSeconds) > 0.01 ||
+  if (run.samples[0].elapsedSeconds > 2 || Math.abs(previous - run.elapsedSeconds) > 0.01 ||
       Math.abs(sampledCpuSeconds(run.samples) - run.metrics.cpuSeconds) > 1e-6 ||
       median(run.samples.map(sample => sample.rssBytes)) !== run.metrics.rssMedianBytes) {
     throw new Error('Reported metrics do not match the raw samples.');

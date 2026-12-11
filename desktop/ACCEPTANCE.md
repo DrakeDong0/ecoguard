@@ -17,7 +17,7 @@ Final run results and log location are recorded in `docs/Implementation_Status.m
 
 ## Live GUI checks — pending
 
-Use an isolated development data directory/account or review/export existing EcoGuard data first. Never enroll a working app for a destructive or process-control acceptance exercise. Chunk 11 supplies the intended controlled native workload; priority changes can require relaunching that disposable workload.
+Use an isolated development data directory/account or review/export existing EcoGuard data first. Never enroll a working app for a destructive or process-control acceptance exercise. Run `npm run build:workload` and open `build/EcoGuardWorkload.app` for the controlled native workload; see [WORKLOADS.md](WORKLOADS.md) for configuration and raw observations. Priority changes can require relaunching that disposable workload.
 
 - Open the release app. Verify menu placement, labels, units, Settings keyboard navigation, enable/threshold persistence and explicit paused refresh. Check long app names, many rows, offline rules, light/dark appearances and a smaller display.
 - Enroll only a disposable regular test app, set a one-minute threshold and keep it in the background with enough CPU or RSS evidence. Verify one corner panel appears without changing the active app/key window. Confirm no repeated presentation for that bundle within thirty minutes after presentation/dismissal.

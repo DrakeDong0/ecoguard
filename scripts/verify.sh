@@ -4,8 +4,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 npm run check
 npm test
+npm run test:evaluation
 npm run test:desktop
 npm run build
+npm run test:workload
 python3 - "$ROOT" <<'PY'
 import json
 from pathlib import Path

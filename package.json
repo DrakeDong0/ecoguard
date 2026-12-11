@@ -17,6 +17,10 @@
     "benchmark:browser": "npm run build:extension && node scripts/browser/benchmark.mjs",
     "build:desktop": "bash scripts/build-desktop.sh",
     "test:desktop": "bash scripts/test-desktop.sh",
+    "build:workload": "bash scripts/build-workload.sh",
+    "test:workload": "npm run build:workload && node --test scripts/desktop/*.test.mjs",
+    "evaluate": "node scripts/evaluation/cli.mjs",
+    "test:evaluation": "node --test scripts/evaluation/*.test.mjs",
     "build": "npm run build:extension && npm run build:desktop",
     "verify": "bash scripts/verify.sh"
   }

@@ -1,5 +1,33 @@
 # EcoGuard Implementation Status
 
+## Eleventh code milestone — Chunk 12 complete · 11 December 2026
+
+Baseline/treatment import and validated paired summaries now cover the native disposable workload and existing browser collector. This is evaluation tooling; native savings, battery improvement and EcoGuard overhead targets remain unmeasured.
+
+- [x] Add `npm run evaluate -- manifest.json new-summary.json` with versioned per-run mode/pair/context/actions and browser array selection. Resolve relative paths against the manifest, bound input sizes, preserve raw reports, hash manifest/raw sources, refuse symlink inputs and existing outputs, and create owner-only summaries. The importer starts or controls no processes and makes no network requests.
+- [x] Require at least three complete sequential pairs per component, alternating observed run order, nonoverlapping timestamps and compatible workload/platform/version/window/experimental conditions. Evaluation runs require two-minute warmup and ten-minute observation; short smoke runs stay explicitly labeled. Browser pair/mode/kind must match the manifest.
+- [x] Validate full completed native reports, configuration/identity/clock/CPU consistency, network interface totals and power values. Reject partial/early-exit/malformed inputs. Select real observation boundaries, retain sampling-gap/availability counts and never invent missing samples. Browser validation also rejects CPU counter rollback across a temporary sampling gap.
+- [x] Report per-run measurements, units/scopes, treatment-minus-baseline pair differences, available-pair denominators and medians. Keep main-process native CPU/RSS, system-interface bytes/battery and browser process/loopback measurements separate. Preserve nulls with reasons; exclude changed/reset/unavailable network counters and any raw run with AC/UPS/charging/unknown/increasing battery readings from discharge comparisons.
+- [x] Offer only explicitly requested CPU-coefficient energy modeling, with supplied positive coefficient/source, a modeled-energy label, null propagation and overflow rejection. Add deterministic native/browser/mixed import and file/CLI tests, a real packaged workload-to-import check and an evaluation guide. Include evaluation tests in full verification.
+
+Verified on 11 December 2026 on macOS arm64 with `npm run verify`: all 171 browser tests, 15 evaluation tests, 68 native tests and 4 packaged workload integration checks passed. Extension/menu-app/workload builds, property lists, app/watchdog/workload signatures, packaged status and live self/system sampling passed. Evidence: `build/chunk12-verification.log`. The initial sandboxed full-suite attempt could not bind the existing loopback browser fixture server; the approved run outside the sandbox passed. No working app was enrolled or controlled. Tests and short fixture checks do not establish paired resource savings, steady-state overhead, restore latency or live GUI/sleep/wake behavior.
+
+Next: chunk 13 audits full verification and packaging, with real performance/manual acceptance results kept separate from automated checks.
+
+## Tenth code milestone — Chunk 11 complete · 10 December 2026
+
+Offline browser fixtures are joined by a separate disposable native AppKit workload and raw resource observations. Baseline/treatment import and combined evaluation remain chunk 12; savings and overhead targets remain unmeasured.
+
+- [x] Reuse the loopback-only fixed browser allocation/edit/media/frame/CPU-network fixtures and existing resource-serving tests. No new external dependencies or network service are introduced.
+- [x] Build/sign a separate regular `EcoGuardWorkload.app` with a 256 MiB touched allocation, nominal 50 ms CPU burst per second, twelve-minute lifetime, visible report path and Quit/window-close exit. Keep it outside the menu app bundle and separate from the existing minimal action-test fixture.
+- [x] Validate configurable duration/memory/burst/interval/sample bounds, limit periodic sample counts and reject duplicate/unknown options or external PIDs. Support small headless sampler/lifecycle checks without activating a window.
+- [x] Sample only the workload's own identity/CPU/RSS plus labeled system network/power; preserve null/error readings and raw elapsed observations. Write private atomic JSON checkpoints, refuse existing output files, retain partial checkpoints on crash and finalize on duration/Quit/INT/TERM. Disclose sampling/checkpoint overhead and retained RSS during suspension.
+- [x] Add configuration/private-checkpoint tests and packaged integration checks for actual CPU/RSS, identity, timed exit, TERM, force quit and existing-file preservation. Automated process control targets only launched disposable fixtures. Include the workload in `npm run verify` and document live checks separately in `desktop/WORKLOADS.md` and `desktop/ACCEPTANCE.md`.
+
+Verified on 10 December 2026 on macOS arm64 with `npm run verify`: all 170 browser tests, 68 native tests and 4 packaged workload integration checks passed. Extension/menu-app/workload builds, property lists, app/watchdog/workload signatures, packaged status and live self/system sampling passed. Evidence: `build/chunk11-verification.log`. The first sandboxed AppKit workload checks exited before startup; the approved full run outside the sandbox passed. No working app was enrolled or controlled. Live workload enrollment/focus/action UI checks, accessibility, sleep/wake, paired native evaluation, battery measurements and resource targets remain pending.
+
+Next: chunk 12 adds baseline/treatment import, compatibility and measurement validation, observed deltas and optional explicitly modeled energy, preserving unavailable measurements.
+
 ## Ninth code milestone — Chunk 10 complete · 8 December 2026
 
 The native menu, settings, app enrollment/protection, corner recommendation panel, explicit action confirmations, individual/all resume, show-app, local JSON export and scoped reset are implemented. Automatic behavior stops at recommendations. Controlled evaluation workloads remain chunk 11.

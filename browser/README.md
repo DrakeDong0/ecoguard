@@ -86,6 +86,8 @@ npm run benchmark:browser -- --idle
 node scripts/browser/summary.mjs build/browser-evaluation/runs.json
 ```
 
+For combined browser/native import with per-run experimental context, source hashes and optional labeled CPU-based energy modeling, see [the evaluation guide](../evaluation/README.md). `npm run evaluate -- manifest.json new-summary.json` accepts entries pointing to this collector's `runs.json` array by index.
+
 Each run uses a fresh profile. Treatment loads EcoGuard with a five-minute threshold; baseline has no EcoGuard. Both use the same local workload and active control page. The observation excludes setup/warmup. Completed raw runs are saved after each run, even if a later run fails. Summaries reject missing/duplicate pairs, incompatible platform/browser/workload/duration metadata and malformed measurements. A full evaluation requires at least three complete pairs, two minutes of warmup and ten minutes of observation.
 
 Raw process samples and summaries live under `build/browser-smoke/` or `build/browser-evaluation/` (with `-idle` for the idle workload). Metrics include sampled Chrome CPU seconds, median summed process RSS and local fixture-response bytes. Summaries report **treatment minus baseline**; a negative difference means a lower observed value. RSS may double-count shared pages and is not physical memory freed. CPU sampling can miss the last interval of exiting processes. Loopback response bytes are not system-interface traffic. Browser totals do not isolate extension-only overhead. Unsupported battery observations stay null; no energy or battery-life savings are invented.

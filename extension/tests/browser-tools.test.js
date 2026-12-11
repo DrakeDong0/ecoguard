@@ -61,3 +61,11 @@ test('summary rejects mismatched metadata, incomplete/duplicate pairs and invali
   assert.throws(() => summarizeRuns(pairs().slice(0, 4)));
   assert.throws(() => validateRun({}));
 });
+
+test('browser import rejects CPU rollback after a process disappears between samples', () => {
+  const report = run(1, 'baseline', { cpuSeconds: 1.1 });
+  report.samples[0].processes[0].cpuTime = 2;
+  report.samples[1].processes[0].cpuTime = 1;
+  report.samples.splice(1, 0, { elapsedSeconds: 10, rssBytes: null, processes: [{ id: 2, type: 'renderer', cpuTime: 0.1 }] });
+  assert.throws(() => validateRun(report), /counter moved backwards/);
+});
