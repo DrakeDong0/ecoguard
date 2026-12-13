@@ -2,6 +2,8 @@
 
 Chunk 10 implementation date: 8 December 2026, macOS arm64. This record separates automated checks from live desktop checks; pending items are not claimed as passed.
 
+The chunk 14 [manual walkthrough](../ACCEPTANCE.md#native-walkthrough) supplies operator steps, expected observations and an evidence template for the pending items below. See [installation/removal](../INSTALL.md) and [safety/recovery notes](../SAFETY.md) before running it. Supplying that walkthrough does not complete live acceptance.
+
 ## Automated checks
 
 Run `npm run verify` (native-only: `npm run test:desktop`). The native suite uses supplied policy observations, temporary local stores, self sampling and disposable worker/controller processes. AppKit tests construct hidden windows with synthetic app observations, exercise callbacks without process actions and write layout PNGs to `build/desktop-ui/settings.png` and `build/desktop-ui/recommendation.png`. Settings snapshots use an explicit light appearance and opaque test background because a content-view cache omits the window's background; the hidden visual-effect panel does not include a live desktop backdrop.

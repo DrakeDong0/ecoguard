@@ -2,6 +2,8 @@
 
 Chunk 01 deliverable · 6 November 2026
 
+Final implementation handoff · 13 December 2026: all fourteen chunks now have deliverables. This document retains the original requirement mapping; the [completion checklist](../COMPLETION.md) and [dated implementation status](Implementation_Status.md) distinguish implementation, observed checks and pending live/performance evidence. Follow [INSTALL.md](../INSTALL.md), [SAFETY.md](../SAFETY.md) and the [manual acceptance walkthrough](../ACCEPTANCE.md) for chunk 14.
+
 This checklist maps the seven slides in `EcoGuard_Project_Proposal_final.pptx` to the planned implementation and verification. The full specification is maintained locally in `docs/EcoGuard_Design.md`, which remains excluded from Git. This file records requirements and planned checks; it does not claim that later implementation chunks or product tests are complete.
 
 ## Chunk 01 completion
@@ -15,7 +17,7 @@ This checklist maps the seven slides in `EcoGuard_Project_Proposal_final.pptx` t
 - [x] Map slide requirements to implementation chunks and observable acceptance checks below.
 - [x] Keep the full design document out of the tracked files.
 
-The requirements below have been traced to the design. Their acceptance checks remain pending until the corresponding implementation chunks run.
+The requirements below have been traced to the design. Consult the final checklist and component acceptance records for current evidence; implementation alone does not complete every acceptance or measurement criterion.
 
 ## Slide 1 Project purpose
 
@@ -69,11 +71,11 @@ Suspension does not itself release the application's RSS. Memory effects must be
 
 **EG-18 Recent activity and reuse.** Require an inactivity threshold and protect frequent browser revisits. Implementation: chunks 03 and 08. Acceptance: boundary tests cover just below, at and above the idle threshold; browser reuse within the rolling window vetoes unloading.
 
-**EG-19 Audio, downloads and unsaved work.** Protect browser pages with detectable activity and fail closed when page inspection fails. Implementation: chunks 03–05. Acceptance: edited, playing-media, embedded-frame and uninspectable fixtures remain protected, and an active browser download vetoes unloading.
+**EG-19 Audio, downloads and unsaved work.** Protect browser pages with detectable activity and fail closed when page inspection fails. Implementation: chunks 03–05. Acceptance: edited, playing-media and uninspectable fixtures remain protected, and an active browser download vetoes unloading. The later browser policy permits inspectable top-level pages containing frames; a frame alone is not protection, and embedded document state is outside the probe's scope. See [safety limits](../SAFETY.md#browser-work) and the [observed browser checks](../browser/ACCEPTANCE.md).
 
 Desktop APIs cannot reliably establish that an arbitrary application has no unsaved work, audio, downloads or synchronization. Desktop suspension therefore remains explicitly confirmed for each action. Browser checks also have documented blind spots, including proprietary state and some capture mechanisms; tests must not describe those checks as a universal guarantee.
 
-**EG-20 Conservative selection.** Combine long inactivity with available resource evidence and safety checks. Implementation: chunks 03, 05 and 08. Acceptance: desktop candidates meet CPU or RSS thresholds; browser candidates use age and reuse proxies because ordinary tab APIs lack reliable per-tab resource counters. Existing tabs receive a full observation grace period, and browser scans act on at most two candidates.
+**EG-20 Conservative selection.** Combine long inactivity with available resource evidence and safety checks. Implementation: chunks 03, 05 and 08. Acceptance: desktop candidates meet CPU or RSS thresholds; browser candidates use age and reuse proxies because ordinary tab APIs lack reliable per-tab resource counters. Existing tabs receive a full observation grace period. Standard browser scans attempt at most two candidates; the later user-selectable aggressive mode permits ten attempts, omits frequent-use/learned-delay exemptions and shortens interaction grace while retaining independent safety checks.
 
 **EG-21 Feedback-based adjustment.** Increase the site's idle delay after a rapid return to an unloaded tab. Implementation: chunks 03, 05 and 06. Acceptance: the restored site's threshold doubles up to 24 hours, the learned-host collection stays bounded and a local reset removes learning. This is a rule adjustment, not a trained model.
 
@@ -97,6 +99,6 @@ The following decisions make the proposed project feasible within the chosen pla
 - Storage is local, bounded and validated. Desktop writes are atomic and restricted to the current user. Export happens on request.
 - Automated process-control tests act only on disposable processes created by the test. Real browser behavior, native UI behavior and battery performance require separate acceptance evidence.
 
-## Handoff to chunk 02
+## Original handoff to chunk 02
 
 Chunk 02 creates the repository structure, zero-dependency Swift package, extension manifest and repeatable build commands. Later chunks implement the requirements above. Chunk 01 introduces no application executable, browser permission grant or background service.

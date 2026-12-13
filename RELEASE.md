@@ -34,7 +34,7 @@ shasum -a 256 -c EcoGuard-extension-0.1.2.zip.sha256
 shasum -a 256 -c EcoGuard-release-macos-arm64.json.sha256
 ```
 
-Extract the browser ZIP to a directory before choosing **Load unpacked**. The [browser guide](browser/README.md) and [root README](README.md) describe running the components. Packaging does not install or launch them.
+Extract the browser ZIP to a directory before choosing **Load unpacked**. The [installation guide](INSTALL.md) covers loading, first run, updates, exports and independent removal of both components; review the [safety notes](SAFETY.md) before explicit actions. Packaging does not install or launch them.
 
 ## Acceptance and measurement limits
 
@@ -44,4 +44,4 @@ The [native acceptance record](desktop/ACCEPTANCE.md) lists pending live checks:
 
 `npm run benchmark:browser -- --smoke` and the short native workload tests verify resource collection only. Full paired savings measurements, battery discharge, steady-state EcoGuard overhead and median restore latency remain unmeasured. See the [evaluation guide](evaluation/README.md) for compatible paired runs, null measurements and optional explicitly modeled energy. No savings figures are asserted by this release gate.
 
-Chunk 14 remains the installation/uninstall handoff and final completion checklist. Live/manual acceptance stays pending until an operator records actual observations.
+Chunk 14 supplies the [manual acceptance walkthrough](ACCEPTANCE.md) and [completion checklist](COMPLETION.md) alongside installation/removal and safety instructions. Live/manual acceptance stays pending until an operator records actual observations.

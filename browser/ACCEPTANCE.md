@@ -2,6 +2,8 @@
 
 Reverified for chunk 13 on 12 December 2026, on macOS 15.6.1 arm64 with Chrome 158.0.8127.109 and extension 0.1.2. The manifest declares Chrome 120 as its minimum; this runtime acceptance record covers only the tested browser build. The original browser completion run used Chrome 157 on 13 November 2026.
 
+The chunk 14 [manual walkthrough](../ACCEPTANCE.md#browser-walkthrough) supplies operator steps and an evidence template for headed installation, permissions and picker checks. See the [safety notes](../SAFETY.md) and [completion checklist](../COMPLETION.md); those remaining checks are not marked passed by supplying instructions.
+
 ## Observed checks
 
 - All 171 automated browser tests passed. Manifest/assets/JavaScript validation, extension packaging and regression checks passed. The full project gate also covers native, evaluation, workload and release-audit tests; see [RELEASE.md](../RELEASE.md).

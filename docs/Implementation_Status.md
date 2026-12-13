@@ -1,5 +1,19 @@
 # EcoGuard Implementation Status
 
+## Thirteenth code milestone — Chunk 14 complete · 13 December 2026
+
+Installation/removal, safety and final handoff documentation complete the fourteen planned implementation chunks. Live/manual acceptance and resource targets remain separate pending work; supplied operator instructions are not observations.
+
+- [x] Add [INSTALL.md](../INSTALL.md) with independent component setup, requirements, build/package distinctions, first-run enrollment and disposable workload instructions, observe/pause/resume/export/reset controls, updates, diagnostics and removal. Explain session-scoped browser pause versus persistent native pause, complete watchdog bundles, local ad hoc signing and retained export files.
+- [x] Add [SAFETY.md](../SAFETY.md) covering page-inspection blind spots, explicit close/reset semantics, aggressive mode, native opt-in/confirmation/identity checks, niceness/relaunch, suspension/watchdog limits, data lifetimes/permissions and measurement attribution.
+- [x] Add [ACCEPTANCE.md](../ACCEPTANCE.md), an operator-run walkthrough with browser/native actions, expected observations, disposable-account/workload constraints, result/evidence template and cleanup. Cover installation/permissions, protected work, unload/restore/manual close, exports/resets, focus/accessibility/displays, stale actions, recovery/sleep and isolated storage failures without marking them passed.
+- [x] Add [COMPLETION.md](../COMPLETION.md) mapping all fourteen chunks to artifacts and distinguishing recorded automated/real-Chrome evidence from outstanding manual and resource gates. Link the handoff from the root, release and component guides/acceptance records; update stale browser/frame/aggressive-mode traceability notes and native milestone metadata without changing component versions.
+- [x] Re-run the complete automated gate and audit local documentation links/anchors and code fences. Preserve the initial sandbox failure and successful rerun separately. Keep the ignored full design document local and the existing real-Chrome results dated.
+
+Verified on 13 December 2026 on macOS 15.6.1 arm64 with `npm run verify`: all 171 browser tests, 15 evaluation tests, six release-audit tests, 68 native tests and four packaged workload checks passed (264 total). Both component builds, native/workload signatures, extracted app/watchdog signatures/status, live self/system sampling and audited release packaging passed. Evidence: `build/chunk14-verification.log`. The initial sandboxed run could not bind the loopback fixture server (`EPERM`); the permitted run outside the sandbox passed, with initial evidence retained in `build/chunk14-verification-sandbox.log`. The packaged native `--status` reports chunk 14. Local Markdown links/anchors and balanced code fences were checked across the handoff documents, and `git diff --check` passed. No working app was enrolled or controlled. Production browser bytes are unchanged; real-Chrome acceptance was not repeated, and its chunk 13 evidence remains the latest recorded run.
+
+Implementation handoff is complete. Next work is to execute and record the pending operator checks and controlled measurements in [COMPLETION.md](../COMPLETION.md), including native live GUI/sleep/wake, browser/native pickers, fresh installation/removal, paired resource studies, idle overhead and median restore latency. No savings, battery-life or performance-target result is asserted.
+
 ## Twelfth code milestone — Chunk 13 complete · 12 December 2026
 
 Full verification now includes audited native/browser release archives and a machine-readable local release manifest. This completes the automated verification/packaging milestone; live GUI acceptance and resource targets remain separate and unmeasured.

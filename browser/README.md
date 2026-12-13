@@ -1,6 +1,6 @@
 # EcoGuard browser extension
 
-This guide covers the standalone extension. The macOS application's later milestones are independent; no native messaging host or desktop app is needed to use EcoGuard.
+This guide covers the standalone extension. The macOS application is independent; no native messaging host or desktop app is needed to use EcoGuard. The combined [installation/removal guide](../INSTALL.md), [safety notes](../SAFETY.md), [manual acceptance walkthrough](../ACCEPTANCE.md) and [completion checklist](../COMPLETION.md) cover the final project handoff.
 
 ## Build and install
 
@@ -44,7 +44,7 @@ Page safety is conservative, not a universal unsaved-work detector. Closed shado
 npm run test:browser
 ```
 
-This requires a recent Chrome exposing the experimental DevTools `Extensions.loadUnpacked` and `Extensions.triggerAction` commands. The acceptance runner is tested with Chrome 157; its tooling requirement does not raise the extension's Chrome 120 minimum. On another platform or a custom installation, set `CHROME_BIN` to the Chrome executable. The runner uses Node's pipe transport without third-party browser automation packages.
+This requires a recent Chrome exposing the experimental DevTools `Extensions.loadUnpacked` and `Extensions.triggerAction` commands. The acceptance runner has recorded passes on Chrome 157 and 158; its tooling requirement does not raise the extension's Chrome 120 minimum. On another platform or a custom installation, set `CHROME_BIN` to the Chrome executable. The runner uses Node's pipe transport without third-party browser automation packages.
 
 The runner launches a disposable temporary profile, binds fixtures only to `127.0.0.1`, loads the production package, and operates the actual extension popup. It does not connect to the user's Chrome profile or working tabs. It waits for the real two-minute inactivity threshold and real alarm; allow around four to six minutes. No production clock, threshold floor, probe or eligibility rule is bypassed.
 
