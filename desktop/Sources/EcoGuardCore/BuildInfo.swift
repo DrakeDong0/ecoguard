@@ -3,7 +3,7 @@ import Foundation
 public struct BuildInfo: Encodable {
     public let name = "EcoGuard"
     public let version = "0.1.0"
-    public let milestone = "Menu bar controls and recommendation panel (chunk 10)"
+    public let milestone = "Full verification and local release packaging (chunk 13)"
     public let minimumMacOS = "13.0"
     public let automaticCleanupAvailable = false
     public let processActionsAvailable = true

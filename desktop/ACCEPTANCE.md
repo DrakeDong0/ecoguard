@@ -15,6 +15,12 @@ Run `npm run verify` (native-only: `npm run test:desktop`). The native suite use
 
 Final run results and log location are recorded in `docs/Implementation_Status.md`.
 
+## Chunk 13 release audit — 12 December 2026
+
+The full automated gate also builds the menu app from an empty bundle, checks the exact app/watchdog/signature files and executable modes, and verifies the native architecture, bundle/CLI version agreement and ad hoc signatures. It packages a ZIP, extracts it with macOS `ditto`, repeats both signature checks and runs the extracted app's `--status` without starting its GUI or monitoring. Disposable workloads and tests are excluded from the release app and ZIP. The [local release guide](../RELEASE.md) describes artifacts, checksums and limitations.
+
+These checks establish local packaging integrity. All live GUI items below remain pending.
+
 ## Live GUI checks — pending
 
 Use an isolated development data directory/account or review/export existing EcoGuard data first. Never enroll a working app for a destructive or process-control acceptance exercise. Run `npm run build:workload` and open `build/EcoGuardWorkload.app` for the controlled native workload; see [WORKLOADS.md](WORKLOADS.md) for configuration and raw observations. Priority changes can require relaunching that disposable workload.

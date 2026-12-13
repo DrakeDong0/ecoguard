@@ -5,8 +5,9 @@ cd "$ROOT"
 npm run check
 npm test
 npm run test:evaluation
+npm run test:release
 npm run test:desktop
-npm run build
+npm run package
 npm run test:workload
 python3 - "$ROOT" <<'PY'
 import json

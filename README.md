@@ -1,6 +1,6 @@
 # EcoGuard
 
-EcoGuard is a local Chromium extension and macOS menu bar app for managing unused resources. The browser extension automatically unloads eligible idle tabs using page safety checks, session activity tracking and alarm-based scheduling (chunks 03–05). Its popup provides an inactivity threshold, pause/resume, tab/site protection, restore-last-unloaded, manual close-unloaded-tabs, history export and confirmed reset controls. Browser implementation, automated real-Chrome acceptance and local release packaging are complete; the native save-picker check remains manual. Native read-only resource sampling, periodic application observations, inactivity/enrollment policy and bounded local storage are implemented (chunks 07–08). Guarded native action APIs and an independent suspension watchdog are implemented (chunk 09). The native menu, settings, enrollment/protection controls, recommendation panel, action confirmations, export and reset are implemented (chunk 10). Offline browser fixtures and a bounded disposable native workload with raw CPU/RSS observations are implemented (chunk 11). Validated paired browser/native import, observed deltas and optional labeled energy modeling are implemented (chunk 12). Full verification/packaging and handoff remain chunks 13–14; resource savings remain unmeasured.
+EcoGuard is a local Chromium extension and macOS menu bar app for managing unused resources. The browser extension automatically unloads eligible idle tabs using page safety checks, session activity tracking and alarm-based scheduling (chunks 03–05). Its popup provides an inactivity threshold, pause/resume, tab/site protection, restore-last-unloaded, manual close-unloaded-tabs, history export and confirmed reset controls. Browser implementation, automated real-Chrome acceptance and local release packaging are complete; the native save-picker check remains manual. Native read-only resource sampling, periodic application observations, inactivity/enrollment policy and bounded local storage are implemented (chunks 07–08). Guarded native action APIs and an independent suspension watchdog are implemented (chunk 09). The native menu, settings, enrollment/protection controls, recommendation panel, action confirmations, export and reset are implemented (chunk 10). Offline browser fixtures and a bounded disposable native workload with raw CPU/RSS observations are implemented (chunk 11). Validated paired browser/native import, observed deltas and optional labeled energy modeling are implemented (chunk 12). Full verification and audited local release packaging are implemented (chunk 13). Installation/handoff remains chunk 14; resource savings remain unmeasured.
 
 ## Build and verify
 
@@ -10,11 +10,12 @@ Requirements: macOS 13 or later, Apple Command Line Tools with Swift 5.9 or late
 npm run verify
 ```
 
-This validates the extension, runs browser, native and evaluation tests, builds both components and the disposable workload, verifies native signatures and checks native status, live self/system sampling and workload lifecycle behavior. It produces:
+This validates the extension, runs browser, native, evaluation and release-audit tests, builds both components and the disposable workload, verifies native signatures and checks native status, live self/system sampling and workload lifecycle behavior. It also audits release ZIP contents, checksums, executable permissions, architecture and versions, then extracts the native ZIP and verifies its app/watchdog signatures and CLI status. It produces:
 
 - `build/EcoGuard.app` — a native menu bar application.
 - `build/extension/` — an unpacked Manifest V3 extension.
 - `build/EcoGuardWorkload.app` — a separate disposable evaluation app, excluded from the menu app bundle.
+- Native and browser release ZIPs, SHA-256 sidecars and a versioned JSON release manifest under `build/`. See the [local release guide](RELEASE.md) for filenames, checks and remaining acceptance work.
 
 Individual commands:
 
@@ -27,6 +28,8 @@ npm run build:desktop
 npm run build:workload
 npm run test:workload
 npm run test:evaluation
+npm run test:release
+npm run package
 ```
 
 For extension-only verification and a ZIP/checksum, use `npm run verify:browser`. Run `npm run test:browser` for isolated real-Chrome acceptance, `npm run fixtures:browser` for offline test pages, and `npm run benchmark:browser -- --smoke` to verify the resource collector. The [standalone browser guide](browser/README.md) covers installation, updates, safety limits, evaluation and removal without building the native app.

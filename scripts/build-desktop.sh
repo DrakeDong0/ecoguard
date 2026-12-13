@@ -12,6 +12,8 @@ OPTIONS=(--package-path "$ROOT/desktop" --disable-sandbox --cache-path "$ROOT/.c
 swift build "${OPTIONS[@]}"
 BIN_DIR="$(swift build "${OPTIONS[@]}" --show-bin-path)"
 APP="$ROOT/build/EcoGuard.app"
+# Rebuilding must not carry stale resources or disposable fixtures into a release.
+rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN_DIR/EcoGuard" "$APP/Contents/MacOS/EcoGuard"
 cp "$BIN_DIR/EcoGuardWatchdog" "$APP/Contents/MacOS/EcoGuardWatchdog"

@@ -16,6 +16,7 @@ let browser;
 let driver;
 let popup;
 let extensionId;
+let restoredFixture;
 const report = { schemaVersion: 1, startedAt: new Date().toISOString(), mode: 'real Chrome, isolated profile',
   source: 'build/extension', checks: [], limitations: [
     'Headless Chrome: native permission prompts and OS save-picker interaction require a headed check.',
@@ -232,14 +233,19 @@ try {
   });
   await check('Restore control selects the same tab, reloads it and learns a longer host delay', async () => {
     const selected = (await command({ type: 'managementStatus' })).restoreTarget;
-    assert.equal(selected.tabId, (await tabFor(safe)).id);
+    const selectedTab = (await tabs()).find(tab => tab.id === selected?.tabId);
+    restoredFixture = [safe, framed].find(page => page.url === selectedTab?.url);
+    assert.ok(restoredFixture, 'Restore must select one of the confirmed eligible fixtures.');
+    assert.equal(selectedTab.discarded, true);
+    const latestDiscard = (await local()).browserHistory.filter(event => event.action === 'discarded').at(-1);
+    assert.equal(selected.tabId, latestDiscard.tabId, 'Restore must select the most recent confirmed unload.');
     const started = Date.now();
     await click('restore-last');
-    await until(async () => { const tab = await tabFor(safe); return tab?.active && !tab.discarded && tab.status === 'complete'; },
+    await until(async () => { const tab = await tabFor(restoredFixture); return tab?.active && !tab.discarded && tab.status === 'complete'; },
       { label: 'restored fixture' });
     const elapsedMs = Date.now() - started;
     await until(async () => (await local()).settings.learnedHostDelays.some(host => host.hostname === '127.0.0.1' && host.idleMinutes === 4));
-    assert.equal((await tabs()).filter(tab => tab.url === safe.url).length, 1);
+    assert.equal((await tabs()).filter(tab => tab.url === restoredFixture.url).length, 1);
     return { elapsedMs, samples: 1, note: 'One automation-observed reload; not a median benchmark.' };
   });
   popup = null;
@@ -289,23 +295,23 @@ try {
     assert.equal((await tabs()).length, count);
   });
   await check('Manual close skips a restored selection and closes only a still-discarded selected tab', async () => {
-    let safeId = (await tabFor(safe)).id;
-    safeId = (await evaluate(`chrome.tabs.discard(${safeId})`)).id;
+    let closeId = (await tabFor(restoredFixture)).id;
+    closeId = (await evaluate(`chrome.tabs.discard(${closeId})`)).id;
     const list = await command({ type: 'unloadedTabsStatus' });
-    assert.ok(list.tabs.some(tab => tab.id === safeId));
-    await evaluate(`chrome.tabs.update(${safeId},{active:true})`);
-    await until(async () => (await tabFor(safe))?.discarded === false);
+    assert.ok(list.tabs.some(tab => tab.id === closeId));
+    await evaluate(`chrome.tabs.update(${closeId},{active:true})`);
+    await until(async () => (await tabFor(restoredFixture))?.discarded === false);
     await openPopup(control);
-    const skipped = await command({ type: 'closeUnloadedTabs', tabIds: [safeId] });
+    const skipped = await command({ type: 'closeUnloadedTabs', tabIds: [closeId] });
     assert.equal(skipped.skipped, 1);
-    safeId = (await evaluate(`chrome.tabs.discard(${safeId})`)).id;
+    closeId = (await evaluate(`chrome.tabs.discard(${closeId})`)).id;
     await openPopup(control);
-    await until(() => popup.evaluate(`!!document.querySelector('#unloaded-tabs input[value="${safeId}"]')`),
+    await until(() => popup.evaluate(`!!document.querySelector('#unloaded-tabs input[value="${closeId}"]')`),
       { label: 'unloaded tab checkbox' });
     assert.equal(await popup.evaluate('document.getElementById("close-unloaded").disabled'), true);
-    await popup.evaluate(`document.querySelector('#unloaded-tabs input[value="${safeId}"]').click()`);
+    await popup.evaluate(`document.querySelector('#unloaded-tabs input[value="${closeId}"]').click()`);
     await click('close-unloaded', 'unloaded-feedback', 'Closed 1 unloaded tab');
-    assert.equal(await tabFor(safe), undefined);
+    assert.equal(await tabFor(restoredFixture), undefined);
     assert.ok(await tabFor(pinned));
   });
   await check('Browser settings pages disable current-page controls', async () => {
