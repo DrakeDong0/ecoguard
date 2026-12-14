@@ -13,6 +13,9 @@ public final class ApplicationMonitor {
     private var activity = ApplicationActivityTracker()
     private var recommendationGate = RecommendationGate()
     private var previous: [Int32: ProcessSample] = [:]
+    private var comparisonBaselines: [Int32: ProcessSample] = [:]
+    private var comparisonCheckpoints: [UUID: ProcessSample] = [:]
+    private var completedCPUIntervals: [Int32: ProcessSample] = [:]
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var sessionAvailable = true
@@ -29,6 +32,7 @@ public final class ApplicationMonitor {
         self.store = store; self.workspace = workspace
         let loaded = store.load()
         state = loaded.state; warning = loaded.warning
+        state.updateComparisons { $0.invalidate("Monitoring restarted before the after reading.") }
         actions.onEvent = { [weak self] event in try self?.record(event) }
     }
 
@@ -195,6 +199,8 @@ public final class ApplicationMonitor {
     }
 
     private func resetObservations() {
+        state.updateComparisons { $0.invalidate("Observation interrupted before the after reading.") }
+        comparisonBaselines = [:]; comparisonCheckpoints = [:]; completedCPUIntervals = [:]
         activity.resetActivity(); previous = [:]; decisions = []; onChange?()
     }
 
@@ -251,12 +257,63 @@ public final class ApplicationMonitor {
     private func record(_ event: DesktopEvent) throws {
         var updated = state
         updated.append(events: [event])
+        recordComparison(event, in: &updated)
         do { try store.save(updated); state = updated }
         catch {
             warning = "EcoGuard could not save an action event. Monitoring is paused. (\(error))"
             state.preferences.enabled = false; resetObservations()
             throw error
         }
+    }
+
+    private func recordComparison(_ event: DesktopEvent, in updated: inout DesktopState) {
+        let pid = event.identity.pid
+        if event.action == .resume && event.status == .attempted {
+            updated.updateComparisons {
+                if $0.identity == event.identity && $0.action == .suspend {
+                    $0.invalidate("App resumed before a complete after interval was observed.")
+                }
+            }
+        }
+        guard [.lowerPriority, .suspend].contains(event.action) else { return }
+        if event.status == .attempted {
+            updated.updateComparisons {
+                if $0.identity == event.identity { $0.invalidate("Another action began before the after reading.") }
+            }
+            comparisonBaselines.removeValue(forKey: pid)
+            if let sample = try? sampler.sample(pid: pid, expectedIdentity: event.identity, previous: previous[pid]),
+               sample.bundleIdentifier == event.bundleIdentifier {
+                comparisonBaselines[pid] = SavingsComparison.beforeReading(current: sample,
+                    previous: previous[pid], recent: completedCPUIntervals[pid])
+            }
+        } else if event.status == .succeeded {
+            let before = comparisonBaselines.removeValue(forKey: pid)
+            let checkpoint = try? sampler.sample(pid: pid, expectedIdentity: event.identity)
+            let reason: String? = before == nil || checkpoint?.bundleIdentifier != event.bundleIdentifier
+                ? "A matching before reading or after checkpoint was unavailable." : nil
+            let comparison = SavingsComparison(event: event, before: before, unavailableReason: reason)
+            updated.append(comparison: comparison)
+            if comparison.isPending, let checkpoint { comparisonCheckpoints[comparison.id] = checkpoint }
+        } else if event.status == .failed {
+            comparisonBaselines.removeValue(forKey: pid)
+        }
+        let pending = Set(updated.comparisons.filter(\.isPending).map(\.id))
+        comparisonCheckpoints = comparisonCheckpoints.filter { pending.contains($0.key) }
+    }
+
+    private func completeComparisons(with apps: [ApplicationObservation]) {
+        state.updateComparisons { comparison in
+            guard comparison.isPending, let checkpoint = comparisonCheckpoints[comparison.id] else { return }
+            guard let sample = apps.first(where: { $0.sample.identity == comparison.identity })?.sample else {
+                comparison.invalidate("The original app process is no longer observable."); return
+            }
+            // Opening the menu can request an early tick. Wait for five seconds.
+            if sample.monotonicNanoseconds >= checkpoint.monotonicNanoseconds,
+               sample.monotonicNanoseconds - checkpoint.monotonicNanoseconds < 5_000_000_000 { return }
+            comparison.complete(after: sample, checkpoint: checkpoint)
+        }
+        let pending = Set(state.comparisons.filter(\.isPending).map(\.id))
+        comparisonCheckpoints = comparisonCheckpoints.filter { pending.contains($0.key) }
     }
 
     private func recover(_ operation: () throws -> Void) {
@@ -276,6 +333,15 @@ public final class ApplicationMonitor {
         guard state.preferences.enabled, sessionAvailable else { resetObservations(); return }
         let apps = observeApplications()
         applications = apps
+        completeComparisons(with: apps)
+        for app in apps {
+            if let earlier = previous[app.sample.identity.pid], SavingsComparison.validInterval(from: earlier, to: app.sample) {
+                completedCPUIntervals[app.sample.identity.pid] = app.sample
+            }
+        }
+        completedCPUIntervals = completedCPUIntervals.filter { entry in
+            apps.contains { $0.sample.identity == entry.value.identity }
+        }
         let front = foregroundIdentity()
         let now = DispatchTime.now().uptimeNanoseconds
         activity.observe(apps, foreground: front, now: now)

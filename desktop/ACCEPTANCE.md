@@ -15,6 +15,8 @@ Run `npm run verify` (native-only: `npm run test:desktop`). The native suite use
 - Offscreen controls fit their content bounds. Invalid inactivity values do not call save; periodic updates preserve unsaved edits. Checkbox callbacks retain their displayed process identity. Recommendation actions require button selection; the panel is configured as nonactivating and Escape maps to dismissal.
 - Existing integration tests establish stop/timeout/controller-loss/watchdog recovery against disposable workers. They do not establish the behavior of working applications.
 
+Savings dashboard checks (14 December 2026): synthetic observations verify post-action counter intervals, retained memory during a pause, negative reductions for increases, separate summary denominators, missing CPU, short menu-refresh intervals, identity/counter/clock changes, retention, legacy-state loading, export/reset and interrupted restart behavior. Offscreen dashboard snapshots cover empty and populated states, a smaller window, warnings and refresh/export callbacks under `build/desktop-ui/savings*.png`.
+
 Final run results and log location are recorded in `docs/Implementation_Status.md`.
 
 ## Chunk 13 release audit — 12 December 2026
@@ -33,6 +35,7 @@ Use an isolated development data directory/account or review/export existing Eco
 - Cancel each action confirmation. Then foreground, protect or unenroll the target while a confirmation is open; accepting the stale action must fail safely. Confirm lower priority only on the disposable workload and relaunch it to restore its normal priority if needed.
 - Confirm a sixty-second pause on the disposable workload. Verify timeout, foreground activation, individual/all resume, pause monitoring, protect, unenroll, normal quit and sleep/wake recovery. Confirm Show app resumes its lease and activates the existing instance without closing it.
 - Accept and cancel the native export picker. Validate the saved JSON against displayed metadata/history, and verify cancellation writes nothing. Exercise history-only and full reset against disposable local data; verify browser data and previous exports remain intact and full reset stays paused across restart.
+- Open **Savings dashboard…**. With only the disposable workload enrolled, approve a pause or priority change and verify a waiting row changes to paired CPU/RSS readings on the next full observation interval. Check that an early resume or quit/restart marks unfinished readings unavailable, retained rows reload, increases stay visible and Clear history clears comparisons. Inspect table scrolling, dark appearance and keyboard/VoiceOver access. Live resource differences do not establish causal savings.
 - Inject a local storage failure in an isolated test setup. Check visible warning/error feedback, preservation of prior data and recovery despite failed event writes.
 
 No live GUI checks, screen-reader acceptance, multi-display/focus/picker/sleep behavior or resource-savings/overhead targets are marked complete by the offscreen tests.

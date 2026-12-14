@@ -91,7 +91,7 @@ extension DesktopState {
         guard isValid(userID: getuid()) else { throw DesktopStoreError.invalidState }
         struct Export: Encodable {
             let schemaVersion = 1
-            let scope = "EcoGuard native local preferences, main-process samples and events"
+            let scope = "EcoGuard native local preferences, main-process samples, events and observed action comparisons"
             let resourceScope = "CPU and RSS cover main processes; network and power are system observations, not included here."
             let state: DesktopState
         }

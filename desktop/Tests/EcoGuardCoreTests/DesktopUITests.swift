@@ -111,4 +111,39 @@ final class DesktopUITests: XCTestCase {
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(selected.action), to: selected.target, from: selected))
         XCTAssertEqual(calls, 1); XCTAssertEqual(item.title, "Resume all")
     }
+
+    func testSavingsDashboardEmptyAndPopulatedLayoutsAndCallbacks() throws {
+        _ = NSApplication.shared
+        let controller = SavingsWindowController()
+        let root = try XCTUnwrap(controller.window?.contentView)
+        controller.update(comparisons: [], monitoring: false, warning: nil)
+        try snapshot(root, name: "savings-empty")
+        assertControlsFit(root, in: root)
+        let fixtures = SavingsTests()
+        var complete = try fixtures.comparison()
+        complete.complete(after: try fixtures.sample(seconds: 115), checkpoint: try fixtures.sample())
+        let pending = try fixtures.comparison()
+        var unavailable = try fixtures.comparison(); unavailable.invalidate("App resumed before the after reading.")
+        controller.update(comparisons: [complete, pending, unavailable], monitoring: true, warning: nil)
+        let table = try XCTUnwrap(descendants(root).compactMap { $0 as? NSTableView }.first)
+        XCTAssertEqual(controller.numberOfRows(in: table), 3)
+        let status = try XCTUnwrap(table.tableColumns.first { $0.identifier.rawValue == "status" })
+        XCTAssertTrue((controller.tableView(table, viewFor: status, row: 0) as? NSTextField)?.stringValue.contains("resumed") == true)
+        let cpu = try XCTUnwrap(table.tableColumns.first { $0.identifier.rawValue == "cpuChange" })
+        XCTAssertEqual((controller.tableView(table, viewFor: cpu, row: 2) as? NSTextField)?.stringValue, "20.0 pp lower")
+        try snapshot(root, name: "savings")
+        assertControlsFit(root, in: root)
+        var refreshed = 0, exported = 0
+        controller.onRefresh = { refreshed += 1 }; controller.onExport = { exported += 1 }
+        let buttons = descendants(root).compactMap { $0 as? NSButton }
+        buttons.first { $0.title == "Refresh observations" }?.performClick(nil)
+        buttons.first { $0.title == "Export local data…" }?.performClick(nil)
+        XCTAssertEqual(refreshed, 1); XCTAssertEqual(exported, 1)
+        try XCTUnwrap(controller.window).setContentSize(NSSize(width: 860, height: 600))
+        controller.update(comparisons: [complete], monitoring: true, warning: "Local data warning")
+        try snapshot(root, name: "savings-small")
+        assertControlsFit(root, in: root)
+        XCTAssertFalse(try XCTUnwrap(controller.window).isVisible)
+        controller.close()
+    }
 }

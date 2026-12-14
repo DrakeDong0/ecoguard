@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var monitor: ApplicationMonitor?
     private var settings: SettingsWindowController?
+    private var savings: SavingsWindowController?
     private let recommendation = RecommendationPanelController()
     private var recommendedApp: ApplicationObservation?
     private var interactionDepth = 0
@@ -34,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             (monitor.state.preferences.enabled ? "EcoGuard — observing enrolled apps" : "EcoGuard — monitoring paused")
         settings?.update(preferences: monitor.state.preferences, rows: monitor.applicationRows,
             warning: monitor.warning, activeSuspensions: monitor.activeSuspensionCount)
+        savings?.update(comparisons: monitor.state.comparisons, monitoring: monitor.state.preferences.enabled, warning: monitor.warning)
         if let app = recommendedApp, (try? monitor.validateRecommendation(app)) == nil { hideRecommendation() }
         if let current = recommendedApp,
            let latest = monitor.applications.first(where: { $0.sample.identity == current.sample.identity }) {
@@ -41,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             recommendation.configure(application: latest, idleMinutes: monitor.state.preferences.idleMinutes)
         }
         guard !presenting, interactionDepth == 0, !menuTracking, settings?.window?.isVisible != true,
+              savings?.window?.isVisible != true,
               recommendedApp == nil, let app = monitor.nextRecommendation() else { return }
         presenting = true; defer { presenting = false }
         do {
@@ -67,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.interact { try monitor.setEnabled(!monitor.state.preferences.enabled) }
         })
         menu.addItem(ActionMenuItem("Settings…", key: ",") { [weak self] in self?.openSettings() })
+        menu.addItem(ActionMenuItem("Savings dashboard…") { [weak self] in self?.openSavings() })
         if monitor.warning != nil { menu.addItem(label("Local data warning — see Settings")) }
         menu.addItem(.separator())
         menu.addItem(label("Recommendation candidates: \(monitor.decisions.filter { $0.1 == .candidate }.count)"))
@@ -124,6 +128,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.submenu = submenu; return item
     }
 
+    private func openSavings() {
+        hideRecommendation()
+        interactionDepth += 1; defer { interactionDepth -= 1 }
+        if savings == nil {
+            let controller = SavingsWindowController(); savings = controller
+            controller.onRefresh = { [weak self] in self?.monitor?.refreshApplications() }
+            controller.onExport = { [weak self] in self?.exportData() }
+        }
+        monitor?.refreshApplications(); updateUI()
+        NSApp.activate(ignoringOtherApps: true); savings?.showWindow(nil); savings?.window?.makeKeyAndOrderFront(nil)
+    }
+
     private func openSettings() {
         hideRecommendation()
         interactionDepth += 1; defer { interactionDepth -= 1 }
@@ -177,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let picker = NSSavePanel()
             picker.title = "Export EcoGuard local data"; picker.nameFieldStringValue = "EcoGuard-native.json"
             picker.allowedContentTypes = [.json]
-            picker.message = "Includes local preferences, app identifiers, executable paths, main-process samples and action history. No page content or typed text."
+            picker.message = "Includes local preferences, app identifiers, executable paths, main-process samples, action history and before/after comparisons. No page content or typed text."
             NSApp.activate(ignoringOtherApps: true)
             guard picker.runModal() == .OK, let url = picker.url, let data = try monitor?.exportJSON() else { return }
             try data.write(to: url, options: .atomic)
@@ -189,7 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hideRecommendation()
         interact {
             let alert = NSAlert(); alert.messageText = "Reset EcoGuard local data?"
-            alert.informativeText = "Clear history removes native event history and keeps preferences and samples. Reset all removes native preferences, enrollment, protection, samples and history, restores the 30-minute threshold and leaves monitoring paused. Both resume EcoGuard suspension leases first. The browser extension and previous export files are unaffected."
+            alert.informativeText = "Clear history removes native event history and savings comparisons and keeps preferences and samples. Reset all removes native preferences, enrollment, protection, samples and history, restores the 30-minute threshold and leaves monitoring paused. Both resume EcoGuard suspension leases first. The browser extension and previous export files are unaffected."
             alert.addButton(withTitle: "Cancel"); alert.addButton(withTitle: "Clear history"); alert.addButton(withTitle: "Reset all and pause")
             NSApp.activate(ignoringOtherApps: true)
             let result = alert.runModal()

@@ -28,7 +28,26 @@ public struct DesktopState: Codable {
     public var preferences = DesktopPreferences()
     public private(set) var samples: [ProcessSample] = []
     public private(set) var events: [DesktopEvent] = []
+    public private(set) var comparisons: [SavingsComparison] = []
     public init() {}
+
+    enum CodingKeys: String, CodingKey { case schemaVersion, preferences, samples, events, comparisons }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
+        preferences = try c.decode(DesktopPreferences.self, forKey: .preferences)
+        samples = try c.decode([ProcessSample].self, forKey: .samples)
+        events = try c.decode([DesktopEvent].self, forKey: .events)
+        comparisons = try c.decodeIfPresent([SavingsComparison].self, forKey: .comparisons) ?? []
+    }
+
+    mutating func append(comparison: SavingsComparison) {
+        comparisons = Array((comparisons + [comparison]).suffix(200))
+    }
+
+    mutating func updateComparisons(_ update: (inout SavingsComparison) -> Void) {
+        for index in comparisons.indices { update(&comparisons[index]) }
+    }
 
     public mutating func append(samples: [ProcessSample] = [], events: [DesktopEvent] = []) {
         self.samples = Array((self.samples + samples).suffix(1000))
@@ -37,6 +56,8 @@ public struct DesktopState: Codable {
 
     func isValid(userID: UInt32) -> Bool {
         schemaVersion == 1 && preferences.isValid && samples.count <= 1000 && events.count <= 1000 &&
+        comparisons.count <= 200 && Set(comparisons.map(\.id)).count == comparisons.count &&
+        comparisons.allSatisfy { $0.isValid(userID: userID) } &&
         samples.allSatisfy { sample in
             sample.timestampMilliseconds > 0 && ApplicationPolicy.validIdentity(sample.identity, userID: userID) &&
             (sample.bundleIdentifier == nil || DesktopPreferences.validID(sample.bundleIdentifier!)) &&
