@@ -63,6 +63,8 @@ The app uses a local ad hoc signature. It is intended for development on the Mac
 
 ## Try the browser extension
 
+**Restore-aware unloading:** the popup's **Check expected restore costs** option combines imported measurements with local restore outcomes to avoid unloading when the expected CPU, network or latency tradeoff is unfavorable. Sparse/uncalibrated sites keep the existing policy. [Cost definitions, calibration and lifecycle evaluation](browser/RESTORE_COSTS.md) explain the separate units and the new `npm run benchmark:restore` command.
+
 1. Open `chrome://extensions` in Chrome 120 or later.
 2. Enable Developer mode, choose Load unpacked and select `build/extension`.
 3. Open EcoGuard from the browser's extension menu.

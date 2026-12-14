@@ -1,6 +1,7 @@
 import { createSettingsService, DEFAULT_SETTINGS, normalizeSettings, VERSION } from './settings.js';
 import { createPageSafetyClient } from './page-probe.js';
 import { hostnameFromUrl, normalizeHostname, hostnameMatches, isBlankTabUrl } from './hostname.js';
+import { COST_HORIZON_MS, importCostCalibration, evaluateCostBenefit } from './cost-model.js';
 import { evaluateBasicEligibility, evaluateEligibility, pruneRecentActivations,
   applyRestoreFeedback, resetLearnedDelays, SAFETY_MAX_AGE_MS, evaluateBlankTabEligibility, effectiveIdleMinutes } from './policy.js';
 
@@ -38,6 +39,17 @@ function restoreRecord(raw, tab, at) {
     record.discard = { confirmed: true, tabId: tab.id,
       hostname: discard.hostname, discardedAt: discard.discardedAt,
       sequence: Number.isSafeInteger(discard.sequence) && discard.sequence >= 0 ? discard.sequence : 0 };
+  }
+  const episode = raw.costEpisode;
+  if (typeof episode?.id === 'string' && /^[\w-]{1,80}$/.test(episode.id) &&
+      episode.hostname === hostnameFromUrl(tab.url) && validTime(episode.startedAt, at) &&
+      Number.isFinite(episode.idleMinutes) && episode.idleMinutes >= 1 && episode.idleMinutes <= 1440 && tab.discarded === true) {
+    record.costEpisode = { id: episode.id, hostname: episode.hostname, startedAt: episode.startedAt, idleMinutes: episode.idleMinutes };
+  }
+  const load = raw.restoreLoad;
+  if (typeof load?.id === 'string' && /^[\w-]{1,80}$/.test(load.id) &&
+      load.hostname === hostnameFromUrl(tab.url) && validTime(load.loadStartedAt, at)) {
+    record.restoreLoad = { id: load.id, hostname: load.hostname, loadStartedAt: load.loadStartedAt };
   }
   return record;
 }
@@ -118,6 +130,9 @@ export function createBrowserWorker({ chrome, now = Date.now, probe,
     for (const tab of tabs) {
       if (validId(tab.id) && tab.incognito === false) {
         session.tabs[tab.id] = restoreRecord(valid ? raw.tabs[tab.id] : undefined, tab, at);
+        if (!validTime(raw?.lastScanAt, at) || at - raw.lastScanAt > 150_000) {
+          delete session.tabs[tab.id].costEpisode; delete session.tabs[tab.id].restoreLoad;
+        }
         session.discardSequence = Math.max(session.discardSequence, session.tabs[tab.id].discard?.sequence ?? 0);
       }
     }
@@ -165,13 +180,52 @@ export function createBrowserWorker({ chrome, now = Date.now, probe,
     });
     if (adjusted) await appendHistory(tab, 'restore-delay', 'rapid-restore');
   }
+  async function finishCostEpisode(record, outcome, at) {
+    const episode = record?.costEpisode;
+    if (!episode) return;
+    delete record.costEpisode;
+    const durationMs = at - episode.startedAt;
+    if (!validTime(episode.startedAt, at)) { await persist(); return; }
+    const value = { ...episode, durationMs: Math.min(durationMs, COST_HORIZON_MS),
+      outcome: durationMs >= COST_HORIZON_MS ? 'horizon' : outcome, restoreLatencyMs: null };
+    if (value.outcome === 'restored') {
+      record.restoreLoad = { id: episode.id, hostname: episode.hostname, loadStartedAt: at };
+    }
+    await persist();
+    await settings.update(config => ({ ...config, costEpisodes: [...config.costEpisodes, value] }));
+  }
+  async function observeCost(tab, record, at, navigation) {
+    if (!record) return;
+    // Missing observations (including sleep and suspended workers) cannot be
+    // interpreted as a known period of resource savings or a non-restoration.
+    if (!validTime(session.lastScanAt, at) || at - session.lastScanAt > 150_000) {
+      delete record.costEpisode; delete record.restoreLoad; return;
+    }
+    if (record.url !== tab.url) { delete record.costEpisode; delete record.restoreLoad; return; }
+    if (record.costEpisode && (tab.discarded === false || at - record.costEpisode.startedAt >= COST_HORIZON_MS)) {
+      await finishCostEpisode(record, tab.discarded === false ? 'restored' : 'horizon', at);
+    }
+    if (record.restoreLoad && navigation && tab.discarded !== false) delete record.restoreLoad;
+    if (record.restoreLoad && tab.discarded === false && tab.status === 'complete') {
+      const load = record.restoreLoad; delete record.restoreLoad;
+      const elapsed = at - load.loadStartedAt;
+      await persist();
+      if (elapsed >= 0 && elapsed <= 60_000) {
+        await settings.update(config => ({ ...config, costEpisodes: config.costEpisodes.map(item =>
+          item.id === load.id ? { ...item, restoreLatencyMs: elapsed } : item) }));
+      }
+    }
+  }
   async function observe(tab, { at = time(), activated = false, navigation = false } = {}) {
     if (!validId(tab?.id) || tab.incognito !== false) return;
     let record = session.tabs[tab.id];
     await restoreFeedback(tab, record);
+    await observeCost(tab, record, at, navigation);
     if (!record || navigation || record.url !== tab.url ||
         !validTime(record.lastActiveAt, time()) || !validTime(record.lastInteractionAt, time())) {
+      const restoreLoad = record?.url === tab.url ? record.restoreLoad : undefined;
       record = freshRecord(tab, at, record?.protected === true);
+      if (restoreLoad) record.restoreLoad = restoreLoad;
       session.tabs[tab.id] = record;
     }
     if (activated) {
@@ -279,6 +333,9 @@ export function createBrowserWorker({ chrome, now = Date.now, probe,
       }
       activity.discard = { confirmed: true, tabId: discarded.id,
         hostname: decision.hostname, discardedAt: time(), sequence: ++session.discardSequence };
+      activity.costEpisode = { id: `${activity.discard.discardedAt}-${session.discardSequence}-${discarded.id}`,
+        hostname: decision.hostname, startedAt: activity.discard.discardedAt,
+        idleMinutes: Math.min(1440, decision.idleForMs / 60_000) };
       await persist();
       await appendHistory(discarded, 'discarded', 'eligible');
       result.discarded++;
@@ -322,7 +379,11 @@ export function createBrowserWorker({ chrome, now = Date.now, probe,
           await persist();
         });
       });
-      chrome.tabs.onRemoved.addListener(id => dispatch(async () => {
+      chrome.tabs.onRemoved.addListener((id, removal) => dispatch(async () => {
+        const record = session.tabs[id];
+        if (removal?.isWindowClosing !== true && record?.costEpisode && validTime(session.lastScanAt, time()) && time() - session.lastScanAt <= 150_000) {
+          await finishCostEpisode(record, 'closed', time());
+        }
         delete session.tabs[id]; await persist();
       }));
       chrome.tabs.onReplaced.addListener((addedId, removedId) => {
@@ -399,6 +460,8 @@ export function createBrowserWorker({ chrome, now = Date.now, probe,
             paused: session.paused, safety, downloadsInProgress: busy }).reason;
         }
         return { id: tab.id, title: tab.title || hostname, hostname, reason, probeReason,
+          cost: evaluateCostBenefit({ hostname, settings: config, now: time(),
+            idleForMs: validTime(activity?.lastActiveAt, time()) ? time() - activity.lastActiveAt : undefined }),
           idleSeconds: validTime(activity?.lastActiveAt, time())
             ? Math.floor((time() - activity.lastActiveAt) / 1000) : null,
           effectiveIdleMinutes: effectiveIdleMinutes(config, hostname) };
@@ -421,7 +484,12 @@ export function createBrowserWorker({ chrome, now = Date.now, probe,
       await persist();
       return { closed: 1 };
     }),
-    saveSettings: (idleMinutes, aggressive) => run(async () => ({ settings: await settings.save(idleMinutes, aggressive), version: VERSION })),
+    saveSettings: (idleMinutes, aggressive, costAware) => run(async () => ({ settings: await settings.save(idleMinutes, aggressive, costAware), version: VERSION })),
+    importCostProfiles: calibration => run(async () => {
+      const profiles = importCostCalibration(calibration);
+      if (profiles.some(item => item.measuredAt > time())) throw new Error('Calibration date is in the future.');
+      return { settings: await settings.update(config => ({ ...config, costProfiles: profiles })), version: VERSION };
+    }),
     setPaused: paused => run(async () => {
       if (typeof paused !== 'boolean') throw new Error('Pause must be true or false.');
       session.paused = paused;
@@ -441,7 +509,9 @@ export function createBrowserWorker({ chrome, now = Date.now, probe,
     exportHistory: () => run(async () => {
       const exportedAt = new Date(time()).toISOString();
       const events = restoreHistory(history, time());
-      const payload = { schemaVersion: 1, application: 'EcoGuard', version: VERSION, exportedAt, events };
+      const config = await settings.read();
+      const payload = { schemaVersion: 1, application: 'EcoGuard', version: VERSION, exportedAt, events,
+        costModel: { horizonMs: COST_HORIZON_MS, profiles: config.costProfiles, episodes: config.costEpisodes } };
       const filename = `EcoGuard-history-${exportedAt.replace(/[:.]/g, '-')}.json`;
       const downloadId = await chrome.downloads.download({
         url: `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(payload, null, 2))}`,
@@ -458,6 +528,8 @@ export function createBrowserWorker({ chrome, now = Date.now, probe,
     }),
     resetLearning: confirmed => run(async () => {
       if (confirmed !== true) throw new Error('Confirm before resetting learned delays.');
+      for (const record of Object.values(session.tabs)) { delete record.costEpisode; delete record.restoreLoad; }
+      await persist();
       return { settings: await settings.update(resetLearnedDelays), version: VERSION };
     }),
     resetLocalData: confirmed => run(async () => {

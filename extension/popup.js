@@ -3,6 +3,8 @@ import { createUnloadedTabsService } from './unloaded-tabs.js';
 const form = document.getElementById('settings');
 const idle = document.getElementById('idle');
 const aggressive = document.getElementById('aggressive');
+const costAware = document.getElementById('cost-aware');
+const costCalibration = document.getElementById('cost-calibration');
 
 function updateIdleRange() {
   idle.min = aggressive.checked ? '1' : '2';
@@ -67,6 +69,9 @@ checkUnloading.addEventListener('click', async () => {
     'protected-tab': 'Tab protection enabled', 'protected-site': 'Site protection enabled',
     'recently-active': 'Waiting for idle timeout', 'recent-interaction': 'Recent page interaction',
     'frequent-use': 'Visited at least 3 times within 30 minutes',
+    'restore-cost-exceeds-benefit': 'Expected CPU restore cost outweighs the benefit',
+    'restore-network-cost': 'Expected reload traffic exceeds background traffic avoided',
+    'restore-too-slow': 'Restoration exceeds the 3-second latency budget',
     'inspection-failed': 'Page safety check unavailable — refresh this page',
     'download-in-progress': 'A download is still in progress',
     'unknown-downloads': 'Cannot read download status', 'edited-page': 'Page marked edited',
@@ -114,6 +119,14 @@ checkUnloading.addEventListener('click', async () => {
         safety.textContent = `Safety: ${reasons[tab.probeReason] ?? tab.probeReason}.`;
         row.append(safety);
       }
+      if (tab.cost) {
+        const estimate = document.createElement('p');
+        estimate.className = 'hint';
+        estimate.textContent = tab.cost.estimated
+          ? `Estimated over 30 min: ${Math.round(tab.cost.restoreProbability * 100)}% restore chance; ${tab.cost.netCPUSeconds.toFixed(2)} CPU-s and ${Math.round(tab.cost.netBytes)} bytes net avoided (${tab.cost.sampleCount} observations).`
+          : `Restore cost: ${tab.cost.reason === 'cost-check-disabled' ? 'check disabled' : 'usual idle rules; calibration or mature history unavailable'}.`;
+        row.append(estimate);
+      }
       if (tab.blank && tab.canClose) {
         const close = document.createElement('button');
         close.type = 'button';
@@ -149,6 +162,7 @@ async function request(message) {
     if (response.settings) {
       idle.value = response.settings.idleMinutes;
       aggressive.checked = response.settings.aggressive === true;
+      costAware.checked = response.settings.costAware !== false;
       updateIdleRange();
     }
     if (response.version) document.getElementById('version').textContent = response.version;
@@ -164,7 +178,7 @@ form.addEventListener('submit', async event => {
   if (!form.reportValidity()) return;
   save.disabled = true;
   try {
-    await request({ type: 'saveSettings', idleMinutes: Number(idle.value), aggressive: aggressive.checked === true });
+    await request({ type: 'saveSettings', idleMinutes: Number(idle.value), aggressive: aggressive.checked === true, costAware: costAware.checked === true });
     feedback.textContent = 'Preference saved on this device.';
   } catch (error) { feedback.textContent = error.message; }
   finally { save.disabled = dataBusy || !!pendingConfirmation || !statusReady; }
@@ -194,6 +208,7 @@ async function refreshStatus() {
   const count = response.historyCount ?? 0;
   const learned = response.settings.learnedHostDelays?.length ?? 0;
   document.getElementById('data-summary').textContent = `${count} history events · ${learned} learned site delays`;
+  document.getElementById('cost-summary').textContent = `${response.settings.costProfiles?.length ?? 0} calibrated sites · ${response.settings.costEpisodes?.length ?? 0} recorded unload outcomes. Estimates use a 30-minute horizon, at least 5 mature outcomes, a 20% CPU margin, no net extra network bytes and a 3-second reload budget. Profiles expire after 30 days. Memory and energy are not converted to CPU savings.`;
   updateAllButtons();
 }
 
@@ -445,7 +460,7 @@ refreshManagement().then(() => { protectionFeedback.textContent = ''; })
 
 function updateDataButtons() {
   const blocked = !statusReady || dataBusy || writesInFlight > 0 || !!pendingConfirmation || managementBusy;
-  for (const button of [exportHistory, clearHistory, resetLearning, resetLocal]) button.disabled = blocked;
+  for (const button of [exportHistory, clearHistory, resetLearning, resetLocal, costCalibration]) button.disabled = blocked;
   const safety = management?.currentTab?.safety;
   resetEdits.disabled = blocked || safety?.inspected !== true || safety.edited !== true;
 }
@@ -454,6 +469,7 @@ function updateAllButtons() {
   const blocked = dataBusy || !!pendingConfirmation || !statusReady;
   idle.disabled = blocked;
   aggressive.disabled = blocked;
+  costAware.disabled = blocked;
   save.disabled = blocked;
   pause.disabled = blocked;
   updateUnloadedControls();
@@ -508,14 +524,27 @@ exportHistory.addEventListener('click', () => {
   if (exportHistory.disabled || pendingConfirmation) return;
   return dataAction({ type: 'exportHistory' });
 });
+
+costCalibration.addEventListener('change', async () => {
+  if (costCalibration.disabled || dataBusy || pendingConfirmation) return;
+  const file = costCalibration.files?.[0];
+  if (!file) return;
+  const output = document.getElementById('cost-feedback');
+  try {
+    if (file.size > 256 * 1024) throw new Error('Calibration must be at most 256 KiB.');
+    const calibration = JSON.parse(await file.text());
+    await dataAction({ type: 'importCostProfiles', calibration }, 'Measured site profiles imported.', output);
+  } catch (error) { output.textContent = error.message; }
+  finally { costCalibration.value = ''; }
+});
 clearHistory.addEventListener('click', () => confirmReset(clearHistory, { type: 'clearHistory' },
   'Delete EcoGuard history on this device? Settings, protections, learned delays and available restore records stay unchanged. Export history first if you want a copy.',
   'History cleared. Other settings and protections were preserved.'));
 resetLearning.addEventListener('click', () => confirmReset(resetLearning, { type: 'resetLearning' },
-  'Clear all learned site delays? Your inactivity setting, protections and history stay unchanged. Rapid restores teach new delays when aggressive unloading is off.',
+  'Clear all learned site delays, restore outcomes and imported cost profiles? Your inactivity setting, protections and history stay unchanged. New observations restart learning.',
   'Learned delays reset. Other settings and history were preserved.'));
 resetLocal.addEventListener('click', () => confirmReset(resetLocal, { type: 'resetLocalData' },
-  'Reset all EcoGuard data? This clears history, learned delays, tab protections and restore records, restores standard unloading, the 30-minute threshold and default protected sites, and pauses automatic unloading. Existing tabs and page edit flags stay unchanged. Export history first if you want a copy.',
+  'Reset all EcoGuard data? This clears history, learned delays, restore outcomes, cost profiles, tab protections and restore records, restores standard unloading, the 30-minute threshold and default protected sites, and pauses automatic unloading. Existing tabs and page edit flags stay unchanged. Export history first if you want a copy.',
   'EcoGuard data reset to defaults. Automatic unloading is paused; resume when ready.'));
 resetEdits.addEventListener('click', () => confirmReset(resetEdits,
   { type: 'resetPageEdits', tabId: management?.currentTab?.tabId, expectedUrl: management?.currentTab?.url },

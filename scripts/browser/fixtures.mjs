@@ -42,7 +42,25 @@ export async function startFixtures({ port = 0 } = {}) {
       response.end(body);
     };
     if (request.method !== 'GET') { send(405, 'text/plain', 'GET only'); return; }
-    const pathname = new URL(request.url, 'http://127.0.0.1').pathname;
+    const requestURL = new URL(request.url, 'http://127.0.0.1');
+    const pathname = requestURL.pathname;
+    if (pathname === '/lifecycle') {
+      const workload = ['static', 'polling', 'heavy'].includes(requestURL.searchParams.get('workload'))
+        ? requestURL.searchParams.get('workload') : 'static';
+      const cache = requestURL.searchParams.get('cache') === 'warm' ? 'warm' : 'cold';
+      const script = `${allocation}
+window.lifecycleReady=false;
+(async()=>{const end=performance.now()+${workload === 'heavy' ? 100 : 5};while(performance.now()<end)Math.sqrt(Math.random());
+await fetch('/restore-payload?workload=${workload}&cache=${cache}');window.lifecycleReady=true;})();
+${workload === 'polling' ? "setInterval(async()=>{const end=performance.now()+10;while(performance.now()<end)Math.sqrt(Math.random());await fetch('/payload',{cache:'no-store'});},2000);" : ''}`;
+      send(200, 'text/html; charset=utf-8', shell('Unload/restore lifecycle', '<p>Disposable local restore-cost workload.</p>', script));
+      return;
+    }
+    if (pathname === '/restore-payload') {
+      if (requestURL.searchParams.get('cache') === 'warm') response.setHeader('Cache-Control', 'public, max-age=3600');
+      send(200, 'application/octet-stream', Buffer.alloc(requestURL.searchParams.get('workload') === 'heavy' ? 512 * 1024 : 64 * 1024, 42));
+      return;
+    }
     if (Object.hasOwn(pages, pathname)) { send(200, 'text/html; charset=utf-8', pages[pathname]); return; }
     if (pathname === '/payload') { send(200, 'application/octet-stream', Buffer.alloc(64 * 1024, 42)); return; }
     if (pathname === '/tone.wav') { send(200, 'audio/wav', tone()); return; }

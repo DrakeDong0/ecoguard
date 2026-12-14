@@ -14,7 +14,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message?.type === 'status') {
     operation = worker.status();
   } else if (message?.type === 'saveSettings') {
-    operation = worker.saveSettings(message.idleMinutes, message.aggressive);
+    operation = worker.saveSettings(message.idleMinutes, message.aggressive, message.costAware);
+  } else if (message?.type === 'importCostProfiles') {
+    operation = worker.importCostProfiles(message.calibration);
   } else if (message?.type === 'setPaused') {
     operation = worker.setPaused(message.paused);
   } else if (message?.type === 'managementStatus') {

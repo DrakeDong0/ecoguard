@@ -90,7 +90,7 @@ test('popup mode selection sets a one-minute timeout, saves the mode and restore
   assert.equal(p.element('idle').value, 1);
   assert.equal(p.element('idle').min, '1');
   await p.element('settings').listeners.submit({ preventDefault(){} });
-  assert.deepEqual(p.requests.at(-1), { type:'saveSettings', idleMinutes:1, aggressive:true });
+  assert.deepEqual(p.requests.at(-1), { type:'saveSettings', idleMinutes:1, aggressive:true, costAware:true });
   toggle.checked = false;
   toggle.listeners.change();
   assert.equal(p.element('idle').value, 2);

@@ -1,10 +1,11 @@
 import { DEFAULT_PROTECTED_HOSTS, normalizeProtectedHosts } from './hostname.js';
 import { normalizeLearnedHostDelays, MIN_IDLE_MINUTES, MAX_IDLE_MINUTES } from './learning.js';
+import { normalizeCostEpisodes, normalizeCostProfiles } from './cost-model.js';
 
 export const VERSION = '0.1.2';
 export const DEFAULT_SETTINGS = Object.freeze({
   schemaVersion: 1, idleMinutes: 30, aggressive: false, protectedHosts: DEFAULT_PROTECTED_HOSTS,
-  learnedHostDelays: Object.freeze([])
+  learnedHostDelays: Object.freeze([]), costAware: true, costProfiles: Object.freeze([]), costEpisodes: Object.freeze([])
 });
 
 export function normalizeSettings(value) {
@@ -15,7 +16,9 @@ export function normalizeSettings(value) {
     idleMinutes: Number.isInteger(minutes) && minutes >= (aggressive ? 1 : MIN_IDLE_MINUTES) && minutes <= MAX_IDLE_MINUTES
       ? minutes : DEFAULT_SETTINGS.idleMinutes,
     protectedHosts: normalizeProtectedHosts(value?.protectedHosts),
-    learnedHostDelays: normalizeLearnedHostDelays(value?.learnedHostDelays)
+    learnedHostDelays: normalizeLearnedHostDelays(value?.learnedHostDelays),
+    costAware: value?.costAware !== false,
+    costProfiles: normalizeCostProfiles(value?.costProfiles), costEpisodes: normalizeCostEpisodes(value?.costEpisodes)
   };
 }
 
@@ -37,7 +40,8 @@ export function createSettingsService(storage) {
       const saved = await storage.get('settings');
       return normalizeSettings(saved.settings);
     }),
-    save: (idleMinutes, aggressive) => serial(async () => {
+    save: (idleMinutes, aggressive, costAware) => serial(async () => {
+      if (costAware !== undefined && typeof costAware !== 'boolean') throw new Error('Invalid restore-cost preference.');
       if (aggressive !== undefined && typeof aggressive !== 'boolean') throw new Error('Invalid unloading mode.');
       const saved = await storage.get('settings');
       const previous = normalizeSettings(saved.settings);
@@ -46,7 +50,7 @@ export function createSettingsService(storage) {
       if (!Number.isInteger(idleMinutes) || idleMinutes < minimum || idleMinutes > MAX_IDLE_MINUTES) {
         throw new Error(`Choose a whole number from ${minimum} to ${MAX_IDLE_MINUTES} minutes.`);
       }
-      const settings = normalizeSettings({ ...previous, idleMinutes, aggressive: enabled });
+      const settings = normalizeSettings({ ...previous, idleMinutes, aggressive: enabled, costAware: costAware ?? previous.costAware });
       await storage.set({ settings });
       return settings;
     })

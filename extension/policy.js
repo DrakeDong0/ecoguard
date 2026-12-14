@@ -1,6 +1,7 @@
 import { hostnameFromUrl, hostnameMatches, normalizeHostname, isBlankTabUrl } from './hostname.js';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.js';
 import { MAX_IDLE_MINUTES, normalizeLearnedHostDelays } from './learning.js';
+import { evaluateCostBenefit } from './cost-model.js';
 
 export const MINUTE_MS = 60_000;
 export const INTERACTION_GRACE_MS = 5 * MINUTE_MS;
@@ -134,9 +135,11 @@ export function evaluateEligibility(input = {}) {
   }
   if (!observedTimestamp(safety.lastInteractionAt, now)) return reject('unknown-interaction');
   if (now - safety.lastInteractionAt < interactionGrace(input.settings)) return reject('recent-interaction');
+  const cost = evaluateCostBenefit({ hostname: basic.hostname, settings: input.settings, now, idleForMs: basic.idleForMs });
+  if (!cost.allow) return { ...reject(cost.reason), cost };
   return {
     eligible: true, reason: 'eligible', hostname: basic.hostname,
-    idleForMs: basic.idleForMs, thresholdMs: basic.thresholdMs
+    idleForMs: basic.idleForMs, thresholdMs: basic.thresholdMs, cost
   };
 }
 
@@ -174,5 +177,5 @@ export function applyRestoreFeedback(input = {}) {
 }
 
 export function resetLearnedDelays(settings) {
-  return { ...normalizeSettings(settings), learnedHostDelays: [] };
+  return { ...normalizeSettings(settings), learnedHostDelays: [], costProfiles: [], costEpisodes: [] };
 }

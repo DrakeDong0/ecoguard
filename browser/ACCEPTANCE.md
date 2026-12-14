@@ -1,5 +1,13 @@
 # Browser acceptance record
 
+## Restore-cost feature verification — 14 December 2026
+
+- All 183 extension tests and 15 evaluation tests pass. New coverage checks probability and duration, mature cohorts and idle-duration buckets, CPU/network/latency budgets, profile validation and expiry, interrupted observations, worker recreation, bounded export/reset behavior, popup import and actual discard vetoes in both modes.
+- All 16 real-Chrome regression acceptance checks pass against the rebuilt extension. Evidence is in `build/browser-acceptance/results.json`; this includes natural alarms, protection/download vetoes, restore behavior, popup layout, export, resets and browser restart. The real export includes the observed restoration outcome; optional local completion latency remained unavailable in that run.
+- The new lifecycle benchmark completed three alternating polling/warm-cache smoke pairs, with matched return schedules of 2/4, 4/4 and 1/4 tabs. Raw observations and the validated summary are in `build/restore-cost-1797244670912/`. This establishes pipeline operation, not resource savings or calibrated real-site costs.
+- Three further heavy-page/cold-cache smoke pairs restored all four tabs in each run and passed the scheduled-state checks (`build/restore-cost-1797245104947/`). Neither smoke experiment emits an importable calibration.
+- See [Restore-aware unloading](RESTORE_COSTS.md) for the cost model, import contract and full evaluation commands. No real-site calibration, energy savings or full probability/cache/workload sweep is claimed.
+
 Reverified for chunk 13 on 12 December 2026, on macOS 15.6.1 arm64 with Chrome 158.0.8127.109 and extension 0.1.2. The manifest declares Chrome 120 as its minimum; this runtime acceptance record covers only the tested browser build. The original browser completion run used Chrome 157 on 13 November 2026.
 
 The chunk 14 [manual walkthrough](../ACCEPTANCE.md#browser-walkthrough) supplies operator steps and an evidence template for headed installation, permissions and picker checks. See the [safety notes](../SAFETY.md) and [completion checklist](../COMPLETION.md); those remaining checks are not marked passed by supplying instructions.

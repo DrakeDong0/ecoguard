@@ -28,7 +28,7 @@ Recovery cannot execute while the Mac sleeps; the deadline is evaluated after wa
 
 | Component | Retained data | Lifetime and removal |
 | --- | --- | --- |
-| Browser local storage | Settings, protected hostnames, newest 100 learned hosts, newest 500 metadata-only history events | Survives browser restart; scoped resets or extension removal clear its local data |
+| Browser local storage | Settings, protected hostnames, newest 100 learned hosts, newest 500 metadata-only history events, up to 100 imported cost profiles and newest 500 unload outcomes (hostname, idle duration, unloaded duration, outcome and optional reload completion latency) | Survives browser restart; learning reset clears delays/profiles/outcomes, full reset or extension removal clears its local data |
 | Browser session/page state | Exact URLs for navigation matching, activity, tab protections, pause and confirmed unload records; in-page sticky edit flags | Session state clears on browser restart/extension reload; full new documents start fresh page tracking |
 | Native state | Preferences/rules, process identities including executable paths, newest 1000 main-process samples, newest 1000 events and newest 200 before/after action comparisons | Private atomic `~/Library/Application Support/EcoGuard/state.json`; Clear history also removes comparisons; full reset clears content and pauses, deletion after quit removes the directory |
 | Requested exports and evaluation reports | Component snapshots or raw fixture measurements; summaries include source paths/hashes | Separate files; reset/uninstall does not delete them |

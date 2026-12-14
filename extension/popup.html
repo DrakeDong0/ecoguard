@@ -16,6 +16,8 @@
       <p id="idle-range" class="hint">2–1440 minutes.</p>
       <label class="mode-option"><input id="aggressive" type="checkbox" disabled><span>Aggressive unloading</span></label>
       <p class="hint">Allows a 1-minute timeout, ignores learned delays and frequent-use exemptions, and unloads up to 10 tabs per scan. Edits, media and protected tabs stay protected.</p>
+      <label class="mode-option"><input id="cost-aware" type="checkbox" checked disabled><span>Check expected restore costs</span></label>
+      <p class="hint">With calibrated site costs and enough local history, keep tabs whose reload costs outweigh the expected benefit. Applies in both modes. Otherwise the usual idle and safety rules apply.</p>
     </form>
     <p id="feedback" role="status" aria-live="polite">Connecting to EcoGuard…</p>
     <section class="management" aria-label="Tab and site protection">
@@ -51,6 +53,13 @@
     <section class="management" aria-labelledby="data-heading">
       <h2 id="data-heading">Your local data</h2>
       <p id="data-summary" class="hint">Checking history and learned delays…</p>
+      <details>
+        <summary>Restore cost calibration</summary>
+        <p id="cost-summary" class="hint"></p>
+        <label for="cost-calibration">Import measured site profiles (JSON, up to 256 KiB)</label>
+        <input id="cost-calibration" type="file" accept=".json,application/json" disabled>
+        <p id="cost-feedback" class="hint" role="status"></p>
+      </details>
       <button id="export-history" type="button" disabled>Export history as JSON</button>
       <details>
         <summary>Reset local data</summary>

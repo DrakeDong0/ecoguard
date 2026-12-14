@@ -17,6 +17,7 @@
     "test:browser:picker": "npm run build:extension && node scripts/browser/save-picker.mjs",
     "fixtures:browser": "node scripts/browser/fixtures.mjs",
     "benchmark:browser": "npm run build:extension && node scripts/browser/benchmark.mjs",
+    "benchmark:restore": "npm run build:extension && node scripts/browser/restore-cost.mjs",
     "build:desktop": "bash scripts/build-desktop.sh",
     "test:desktop": "bash scripts/test-desktop.sh",
     "build:workload": "bash scripts/build-workload.sh",

@@ -72,6 +72,8 @@ Visit `http://127.0.0.1:8765`. The server provides a touched 32 MiB allocation, 
 
 ## Resource evaluation
 
+The extension now supports a restore-cost gate using measured site calibration and local unload/restore outcomes. See [Restore-aware unloading](RESTORE_COSTS.md) for the cost definition, probability/timing model, popup import, explicit budgets, local-data behavior and full unload–restore benchmark (`npm run benchmark:restore -- --smoke`). Uncalibrated sites retain the existing idle policy; no net benefit is invented for them.
+
 ```sh
 # Three short alternating pairs, validating collection only (~3 minutes).
 npm run benchmark:browser -- --smoke
