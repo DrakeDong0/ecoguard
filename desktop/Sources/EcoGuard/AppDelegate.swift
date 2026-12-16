@@ -118,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let app = row.application {
             submenu.addItem(ActionMenuItem("Show app") { [weak self] in self?.perform(.showApplication, for: app) })
             let lower = ActionMenuItem("Lower priority…") { [weak self] in self?.perform(.lowerPriority, for: app) }
-            let suspend = ActionMenuItem("Pause for 60 seconds…") { [weak self] in self?.perform(.suspend, for: app) }
+            let suspend = ActionMenuItem("Pause…") { [weak self] in self?.perform(.suspend(minutes: 1), for: app) }
             lower.isEnabled = (row.decision == .candidate || row.decision == .cooldown) &&
                 monitor?.activeSuspensions.contains(app.sample.identity) != true
             suspend.isEnabled = lower.isEnabled
@@ -174,9 +174,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .lowerPriority:
                 guard confirm("Lower priority for \(app.displayName)?", detail: ApplicationMonitor.lowerPriorityWarning, button: "Lower priority") else { return }
                 try monitor.lowerPriority(app, acknowledged: true)
-            case .suspend:
-                guard confirm("Pause \(app.displayName)?", detail: SuspensionConfirmation.warning, button: "Pause for 60 seconds") else { return }
-                try monitor.suspend(app, confirmation: SuspensionConfirmation(identity: app.sample.identity))
+            case .suspend(let minutes):
+                guard let duration = confirmPause(app.displayName, minutes: minutes) else { return }
+                try monitor.suspend(app, confirmation: SuspensionConfirmation(identity: app.sample.identity, durationMinutes: duration))
             case .showApplication: try monitor.showApplication(app)
             case .protect:
                 guard let id = app.sample.bundleIdentifier else { return }
@@ -222,6 +222,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return alert.runModal() == .alertSecondButtonReturn
     }
 
+    private func confirmPause(_ appName: String, minutes: Int) -> Int? {
+        let alert = NSAlert(); alert.messageText = "Pause \(appName)?"
+        let duration = PauseDurationControl(minutes: minutes)
+        alert.accessoryView = duration
+        alert.addButton(withTitle: "Cancel")
+        let pause = alert.addButton(withTitle: "Pause")
+        func update(_ minutes: Int) {
+            alert.informativeText = SuspensionConfirmation.warning(durationMinutes: minutes)
+            pause.title = "Pause for \(minutes) \(minutes == 1 ? "minute" : "minutes")"
+        }
+        update(duration.minutes)
+        duration.onChange = { update($0) }
+        defer { duration.onChange = nil }
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertSecondButtonReturn ? duration.minutes : nil
+    }
+
     private func interact(_ work: () throws -> Void) {
         hideRecommendation()
         interactionDepth += 1; defer { interactionDepth -= 1; updateUI() }
@@ -255,7 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showAbout() {
         interact {
             let alert = NSAlert(); alert.messageText = "EcoGuard \(BuildInfo().version)"
-            alert.informativeText = "Local resource management for explicitly enrolled apps. Monitoring checks about every 15 seconds; routine behavior only recommends. Priority changes require approval, and a confirmed pause has an independent 60-second resume watchdog. CPU/RSS cover main processes; network/power are system observations. No telemetry or server."
+            alert.informativeText = "Local resource management for explicitly enrolled apps. Monitoring checks about every 15 seconds; routine behavior only recommends. Priority changes require approval. Pauses are adjustable from 1 to 30 minutes, with an independent resume watchdog. CPU/RSS cover main processes; network/power are system observations. No telemetry or server."
             alert.addButton(withTitle: "OK"); NSApp.activate(ignoringOtherApps: true); alert.runModal()
         }
     }

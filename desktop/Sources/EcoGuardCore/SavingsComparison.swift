@@ -7,6 +7,7 @@ public struct SavingsComparison: Codable {
     public let identity: ProcessIdentity
     public let bundleIdentifier: String
     public let action: DesktopEvent.Action
+    public let pauseMinutes: Int?
     public let before: ProcessSample?
     public private(set) var after: ProcessSample?
     public private(set) var unavailableReason: String?
@@ -28,11 +29,15 @@ public struct SavingsComparison: Codable {
         }
         return bundleIdentifier
     }
-    public var actionTitle: String { action == .suspend ? "Pause for 60 seconds" : "Lower priority" }
+    public var actionTitle: String {
+        guard action == .suspend else { return "Lower priority" }
+        let minutes = pauseMinutes ?? 1 // Legacy pauses lasted sixty seconds.
+        return "Pause for \(minutes) \(minutes == 1 ? "minute" : "minutes")"
+    }
 
     init(event: DesktopEvent, before: ProcessSample?, unavailableReason: String? = nil) {
         id = UUID(); timestampMilliseconds = event.timestampMilliseconds; identity = event.identity
-        bundleIdentifier = event.bundleIdentifier; action = event.action; self.before = before
+        bundleIdentifier = event.bundleIdentifier; action = event.action; pauseMinutes = event.pauseMinutes; self.before = before
         self.unavailableReason = unavailableReason
     }
 
@@ -44,6 +49,7 @@ public struct SavingsComparison: Codable {
     func isValid(userID: UInt32) -> Bool {
         guard timestampMilliseconds > 0, ApplicationPolicy.validIdentity(identity, userID: userID),
               DesktopPreferences.validID(bundleIdentifier), [.suspend, .lowerPriority].contains(action),
+              pauseMinutes == nil || (action == .suspend && (1...30).contains(pauseMinutes!)),
               unavailableReason == nil || unavailableReason!.utf8.count <= 256,
               after == nil || (before != nil && unavailableReason == nil) else { return false }
         let samples: [ProcessSample] = [before, after].compactMap { $0 }

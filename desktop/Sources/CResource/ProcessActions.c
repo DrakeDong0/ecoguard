@@ -110,7 +110,7 @@ int eg_watchdog_main(int input, int output) {
     EGWatchdogRequest request = {0};
     uint64_t handshake = eg_continuous_nanoseconds() + 2000000000ULL;
     if (!receive(input, &request, sizeof(request), handshake) ||
-        request.duration_milliseconds < 1 || request.duration_milliseconds > 60000 ||
+        request.duration_milliseconds < 1 || request.duration_milliseconds > 1800000 ||
         request.controller.pid != getppid() || request.target.pid == request.controller.pid ||
         validate(&request.controller) != EG_RESOURCE_OK) return 2;
     int32_t stopped;

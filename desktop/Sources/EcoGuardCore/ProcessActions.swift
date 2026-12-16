@@ -11,18 +11,21 @@ public enum ProcessActionError: Error, Equatable {
 // Confirmation binds one process instance and expires after 30 continuous seconds.
 // The UI must display the corresponding warning before obtaining confirmation.
 public struct SuspensionConfirmation {
-    public static let warning = "Pause this app for up to 60 seconds? EcoGuard cannot detect its audio, downloads, synchronization or unsaved work. Pausing retains memory and may delay background work. The app resumes on timeout, foreground activation or Resume all."
+    public static func warning(durationMinutes: Int) -> String {
+        "Pause this app for up to \(durationMinutes) \(durationMinutes == 1 ? "minute" : "minutes")? EcoGuard cannot detect its audio, downloads, synchronization or unsaved work. Pausing retains memory and may delay background work. The app resumes on timeout, foreground activation or Resume all."
+    }
+    public let durationMinutes: Int
     let identity: ProcessIdentity
     let issuedAt: UInt64
     let nonce = UUID()
-    public init(identity: ProcessIdentity) {
-        self.init(identity: identity, issuedAt: eg_continuous_nanoseconds())
+    public init(identity: ProcessIdentity, durationMinutes: Int = 1) {
+        self.init(identity: identity, durationMinutes: durationMinutes, issuedAt: eg_continuous_nanoseconds())
     }
-    init(identity: ProcessIdentity, issuedAt: UInt64) {
-        self.identity = identity; self.issuedAt = issuedAt
+    init(identity: ProcessIdentity, durationMinutes: Int = 1, issuedAt: UInt64) {
+        self.identity = identity; self.durationMinutes = durationMinutes; self.issuedAt = issuedAt
     }
     func validate(expected: ProcessIdentity, now: UInt64) throws {
-        guard identity == expected, now >= issuedAt, now - issuedAt <= 30_000_000_000 else {
+        guard (1...30).contains(durationMinutes), identity == expected, now >= issuedAt, now - issuedAt <= 30_000_000_000 else {
             throw ProcessActionError.staleConfirmation
         }
     }
@@ -142,11 +145,12 @@ final class ProcessActionController {
     }
 
     private func event(_ app: ApplicationObservation, action: DesktopEvent.Action,
-                       status: DesktopEvent.Status, reason: String, before: Int32? = nil, after: Int32? = nil) throws {
+                       status: DesktopEvent.Status, reason: String, before: Int32? = nil, after: Int32? = nil,
+                       pauseMinutes: Int? = nil) throws {
         guard let bundle = app.sample.bundleIdentifier else { return }
         try onEvent?(DesktopEvent(timestampMilliseconds: Int64(Date().timeIntervalSince1970 * 1000),
             identity: app.sample.identity, bundleIdentifier: bundle, action: action,
-            status: status, reason: reason, beforeNiceness: before, afterNiceness: after))
+            status: status, reason: reason, beforeNiceness: before, afterNiceness: after, pauseMinutes: pauseMinutes))
     }
 
     func lowerPriority(_ app: ApplicationObservation, acknowledged: Bool,
@@ -179,15 +183,15 @@ final class ProcessActionController {
         consumedConfirmations[confirmation.nonce] = now
         try context().validate(expected: app)
         guard leases.count < 16, leases[app.sample.identity.pid] == nil else { throw ProcessActionError.alreadyLeased }
-        try event(app, action: .suspend, status: .attempted, reason: "userConfirmed")
+        try event(app, action: .suspend, status: .attempted, reason: "userConfirmed", pauseMinutes: confirmation.durationMinutes)
         do {
             let lease = try ResumeLease(identity: app.sample.identity, bundleIdentifier: app.sample.bundleIdentifier!,
-                watchdogURL: watchdogURL) {
+                watchdogURL: watchdogURL, durationMilliseconds: UInt32(confirmation.durationMinutes) * 60_000) {
                     try confirmation.validate(expected: app.sample.identity, now: eg_continuous_nanoseconds())
                     try context().validate(expected: app)
                 }
             leases[app.sample.identity.pid] = lease
-            do { try event(app, action: .suspend, status: .succeeded, reason: "userConfirmed") }
+            do { try event(app, action: .suspend, status: .succeeded, reason: "userConfirmed", pauseMinutes: confirmation.durationMinutes) }
             catch {
                 // Keep an unconfirmed recovery lease available to Resume all.
                 if (try? lease.finish(requestResume: true)) != nil {
@@ -196,7 +200,7 @@ final class ProcessActionController {
                 throw error
             }
         } catch {
-            try? event(app, action: .suspend, status: .failed, reason: String(describing: error))
+            try? event(app, action: .suspend, status: .failed, reason: String(describing: error), pauseMinutes: confirmation.durationMinutes)
             throw error
         }
     }

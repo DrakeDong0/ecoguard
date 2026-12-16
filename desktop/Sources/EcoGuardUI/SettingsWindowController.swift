@@ -30,7 +30,7 @@ public final class SettingsWindowController: NSWindowController, NSTableViewData
         let save = ActionButton("Save") { [weak self] in self?.saveIdle() }
         let timing = stack([text("Recommend after"), idle, text("minutes of inactivity (1–1440)"), save], vertical: false)
         let title = text("Choose which apps EcoGuard may recommend", size: 19, bold: true)
-        let explanation = text("Enrollment enables recommendations. Lower priority and a 60-second pause always require your approval.", color: .secondaryLabelColor)
+        let explanation = text("Enrollment enables recommendations. Lower priority and a 1–30 minute pause always require your approval.", color: .secondaryLabelColor)
         table.dataSource = self; table.delegate = self; table.rowHeight = 46
         table.usesAlternatingRowBackgroundColors = true
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle

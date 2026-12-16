@@ -13,13 +13,16 @@ public struct DesktopEvent: Codable {
     public let reason: String?
     public let beforeNiceness: Int32?
     public let afterNiceness: Int32?
+    public let pauseMinutes: Int?
 
     public init(timestampMilliseconds: Int64, identity: ProcessIdentity, bundleIdentifier: String, action: Action,
-                status: Status? = nil, reason: String? = nil, beforeNiceness: Int32? = nil, afterNiceness: Int32? = nil) {
+                status: Status? = nil, reason: String? = nil, beforeNiceness: Int32? = nil, afterNiceness: Int32? = nil,
+                pauseMinutes: Int? = nil) {
         self.timestampMilliseconds = timestampMilliseconds; self.identity = identity
         self.bundleIdentifier = bundleIdentifier; self.action = action
         self.status = status; self.reason = reason
         self.beforeNiceness = beforeNiceness; self.afterNiceness = afterNiceness
+        self.pauseMinutes = pauseMinutes
     }
 }
 
@@ -69,6 +72,7 @@ public struct DesktopState: Codable {
             (event.reason == nil || event.reason!.utf8.count <= 256) &&
             (event.beforeNiceness == nil || (-20...20).contains(event.beforeNiceness!)) &&
             (event.afterNiceness == nil || (-20...20).contains(event.afterNiceness!)) &&
+            (event.pauseMinutes == nil || (event.action == .suspend && (1...30).contains(event.pauseMinutes!))) &&
             ([.recommendation, .dismissed].contains(event.action) || (event.status != nil && event.reason != nil))
         }
     }

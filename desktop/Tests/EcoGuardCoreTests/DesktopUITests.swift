@@ -102,6 +102,30 @@ final class DesktopUITests: XCTestCase {
         XCTAssertEqual(buttons.filter { $0.keyEquivalent == "\u{1b}" }.count, 1)
         controller.hide(); XCTAssertFalse(panel.isVisible)
     }
+    func testPauseSliderRangeAndRecommendationSelection() throws {
+        _ = NSApplication.shared
+        let controller = RecommendationPanelController(); controller.configure(application: try observation())
+        let root = try XCTUnwrap(controller.window?.contentView)
+        let slider = try XCTUnwrap(descendants(root).compactMap { $0 as? NSSlider }.first)
+        XCTAssertEqual(slider.minValue, 1); XCTAssertEqual(slider.maxValue, 30)
+        XCTAssertEqual(slider.integerValue, 1); XCTAssertTrue(slider.allowsTickMarkValuesOnly)
+        let pause = try XCTUnwrap(descendants(root).compactMap { $0 as? NSButton }.first { $0.title.hasPrefix("Pause for") })
+        var selected: Int?
+        controller.onAction = { if case .suspend(let minutes) = $0 { selected = minutes } }
+        slider.doubleValue = 15
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(slider.action), to: slider.target, from: slider))
+        XCTAssertEqual(pause.title, "Pause for 15 minutes…")
+        pause.performClick(nil); XCTAssertEqual(selected, 15)
+        slider.doubleValue = 30
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(slider.action), to: slider.target, from: slider))
+        pause.performClick(nil); XCTAssertEqual(selected, 30)
+        try snapshot(root, name: "recommendation-30-minutes")
+        assertControlsFit(root, in: root)
+        let duration = PauseDurationControl()
+        duration.minutes = 0; XCTAssertEqual(duration.minutes, 1)
+        duration.minutes = 31; XCTAssertEqual(duration.minutes, 30)
+        controller.close()
+    }
     func testActionMenuItemInvokesOnlyWhenSelected() throws {
         _ = NSApplication.shared
         let item = ActionMenuItem("Resume all") {}

@@ -36,6 +36,31 @@ final class SavingsTests: XCTestCase {
         XCTAssertEqual(record.appName, "Workload")
     }
 
+    func testPauseDurationPersistsAndLegacyComparisonsKeepOneMinuteLabel() throws {
+        let baseline = try sample()
+        for minutes in [1, 15, 30] {
+            let event = DesktopEvent(timestampMilliseconds: baseline.timestampMilliseconds,
+                identity: baseline.identity, bundleIdentifier: "org.example.Workload", action: .suspend,
+                status: .succeeded, reason: "userConfirmed", pauseMinutes: minutes)
+            let record = SavingsComparison(event: event, before: baseline)
+            let decoded = try JSONDecoder().decode(SavingsComparison.self, from: JSONEncoder().encode(record))
+            XCTAssertEqual(decoded.pauseMinutes, minutes)
+            XCTAssertEqual(decoded.actionTitle, "Pause for \(minutes) \(minutes == 1 ? "minute" : "minutes")")
+            XCTAssertTrue(decoded.isValid(userID: getuid()))
+        }
+        let legacy = try JSONDecoder().decode(SavingsComparison.self, from: JSONEncoder().encode(comparison()))
+        XCTAssertNil(legacy.pauseMinutes)
+        XCTAssertEqual(legacy.actionTitle, "Pause for 1 minute")
+        for minutes in [0, 31] {
+            let event = DesktopEvent(timestampMilliseconds: baseline.timestampMilliseconds,
+                identity: baseline.identity, bundleIdentifier: "org.example.Workload", action: .suspend,
+                status: .succeeded, reason: "userConfirmed", pauseMinutes: minutes)
+            var state = DesktopState(); state.append(events: [event])
+            XCTAssertFalse(state.isValid(userID: getuid()))
+            XCTAssertFalse(SavingsComparison(event: event, before: baseline).isValid(userID: getuid()))
+        }
+    }
+
     func testIncreasesRemainNegativeAndSummaryUsesMeansWithSeparateDenominators() throws {
         var decrease = try comparison()
         decrease.complete(after: try sample(seconds: 115, cpuSeconds: 10, memoryMiB: 246), checkpoint: try sample())

@@ -68,4 +68,4 @@ assert not (root / 'build/extension/tests').exists()
 print('Native CLI, live self/system sampling and both packaged build outputs verified.')
 PY
 git diff --check
-git check-ignore docs/EcoGuard_Design.md build/EcoGuard.app/Contents/Info.plist build/extension/manifest.json
+git check-ignore build/EcoGuard.app/Contents/Info.plist build/extension/manifest.json

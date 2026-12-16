@@ -152,7 +152,7 @@ final class ProcessActionTests: XCTestCase {
 
     func testInvalidLeaseDurationsAndChangedIdentityNeverStop() throws {
         let (process, sample) = try worker(); defer { cleanup(process, sample.identity) }
-        for duration: UInt32 in [0, 60_001] {
+        for duration: UInt32 in [0, 1_800_001, UInt32.max] {
             XCTAssertThrowsError(try ResumeLease(identity: sample.identity, bundleIdentifier: sample.bundleIdentifier!,
                 watchdogURL: watchdog, durationMilliseconds: duration, authorize: {}))
         }
@@ -213,6 +213,38 @@ final class ProcessActionTests: XCTestCase {
         }
         XCTAssertEqual(events.suffix(2).map(\.status), [.attempted, .succeeded])
         XCTAssertEqual(events.last?.action, .resume)
+    }
+
+    func testSelectedPauseDurationReachesWatchdogAndHistory() throws {
+        let (process, sample) = try worker(); defer { cleanup(process, sample.identity) }
+        let app = observation(sample), controller = ProcessActionController(watchdogURL: watchdog)
+        var events: [DesktopEvent] = []; controller.onEvent = { events.append($0) }
+        defer { try? controller.resume(reason: "testCleanup") }
+        for minutes in [1, 15, 30] {
+            try controller.suspend(app, confirmation: SuspensionConfirmation(identity: sample.identity, durationMinutes: minutes)) {
+                try self.context(app)
+            }
+            try eventually { try self.stopped(sample.identity) }
+            XCTAssertEqual(events.suffix(2).map(\.pauseMinutes), [minutes, minutes])
+            try controller.resume(reason: "userRequested")
+            try eventually { try !self.stopped(sample.identity) }
+        }
+        let decoded = try JSONDecoder().decode([DesktopEvent].self, from: JSONEncoder().encode(events))
+        XCTAssertEqual(decoded.filter { $0.action == .suspend }.map(\.pauseMinutes), [1, 1, 15, 15, 30, 30])
+        var state = DesktopState(); state.append(events: decoded)
+        XCTAssertTrue(state.isValid(userID: getuid()))
+    }
+
+    func testInvalidPauseMinutesNeverStopOrWriteEvents() throws {
+        let (process, sample) = try worker(); defer { cleanup(process, sample.identity) }
+        let app = observation(sample), controller = ProcessActionController(watchdogURL: watchdog)
+        var events = 0; controller.onEvent = { _ in events += 1 }
+        for minutes in [Int.min, -1, 0, 31, Int.max] {
+            XCTAssertThrowsError(try controller.suspend(app,
+                confirmation: SuspensionConfirmation(identity: sample.identity, durationMinutes: minutes)) { try self.context(app) })
+        }
+        XCTAssertEqual(events, 0)
+        XCTAssertFalse(try stopped(sample.identity))
     }
 
     func testPolicyChangeAfterWatchdogReadyVetoesSuspensionAndRecordsFailure() throws {

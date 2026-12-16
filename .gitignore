@@ -1,6 +1,3 @@
-# Keep the project design document local.
-/docs
-
 # macOS metadata
 .DS_Store
 
