@@ -69,7 +69,7 @@ public final class SavingsWindowController: NSWindowController, NSTableViewDataS
         return box
     }
 
-    public func update(comparisons: [SavingsComparison], monitoring: Bool, warning: String?) {
+    public func update(comparisons: [SavingsComparison], monitoring: Bool, warning: String?, quitStatus: String? = nil) {
         rows = comparisons.reversed()
         let summary = SavingsSummary(comparisons: comparisons)
         cpuValue.stringValue = reduction(summary.meanCPUReduction, unit: "pp")
@@ -79,7 +79,7 @@ public final class SavingsWindowController: NSWindowController, NSTableViewDataS
         countValue.stringValue = String(summary.completedCount)
         countDetail.stringValue = "\(summary.pendingCount) waiting · \(comparisons.count - summary.completedCount - summary.pendingCount) unavailable"
         empty.isHidden = !comparisons.isEmpty
-        notice.stringValue = warning ?? (monitoring
+        notice.stringValue = warning ?? quitStatus ?? (monitoring
             ? "Monitoring is on. After readings normally arrive on the next 15-second observation."
             : "Monitoring is paused. Retained comparisons remain available; resume monitoring to measure new actions.")
         notice.textColor = warning == nil ? .secondaryLabelColor : .systemOrange

@@ -1,7 +1,7 @@
 import AppKit
 import EcoGuardCore
 
-public enum RecommendationAction { case lowerPriority, suspend(minutes: Int), showApplication, protect, dismiss }
+public enum RecommendationAction { case lowerPriority, suspend(minutes: Int), quit, showApplication, protect, dismiss }
 
 private final class RecommendationPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -35,12 +35,13 @@ public final class RecommendationPanelController: NSWindowController {
             suspend?.title = title; suspend?.setAccessibilityLabel(title)
         }
         let show = ActionButton("Show app") { [weak self] in self?.onAction?(.showApplication) }
+        let quit = ActionButton("Quit unused app…") { [weak self] in self?.onAction?(.quit) }
         let protect = ActionButton("Protect app") { [weak self] in self?.onAction?(.protect) }
         let dismiss = ActionButton("Dismiss for 30 minutes") { [weak self] in self?.onAction?(.dismiss) }
         dismiss.keyEquivalent = "\u{1b}"
         panel.initialFirstResponder = dismiss
         let content = stack([eyebrow, heading, detail, reason, pauseDuration,
-            stack([lower, suspend], vertical: false), stack([show, protect], vertical: false), dismiss], spacing: 12)
+            stack([lower, suspend], vertical: false), stack([quit, show, protect], vertical: false), dismiss], spacing: 12)
         let background = NSVisualEffectView()
         background.material = .popover; background.blendingMode = .behindWindow; background.state = .active
         panel.contentView = background; pin(content, to: background, inset: 22)

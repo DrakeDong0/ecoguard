@@ -95,10 +95,11 @@ final class DesktopUITests: XCTestCase {
         try snapshot(root, name: "recommendation")
         assertControlsFit(root, in: root)
         let buttons = descendants(root).compactMap { $0 as? NSButton }
-        XCTAssertEqual(buttons.count, 5)
+        XCTAssertEqual(buttons.count, 6)
         var actions: [RecommendationAction] = []; controller.onAction = { actions.append($0) }
         for button in buttons { button.performClick(nil) }
-        XCTAssertEqual(actions.count, 5)
+        XCTAssertEqual(actions.count, 6)
+        XCTAssertEqual(actions.filter { if case .quit = $0 { return true }; return false }.count, 1)
         XCTAssertEqual(buttons.filter { $0.keyEquivalent == "\u{1b}" }.count, 1)
         controller.hide(); XCTAssertFalse(panel.isVisible)
     }
@@ -168,6 +169,11 @@ final class DesktopUITests: XCTestCase {
         try snapshot(root, name: "savings-small")
         assertControlsFit(root, in: root)
         XCTAssertFalse(try XCTUnwrap(controller.window).isVisible)
+        let quitStatus = "Quit requested for Workload. Check the app for a save or confirmation dialog."
+        controller.update(comparisons: [complete], monitoring: false, warning: nil, quitStatus: quitStatus)
+        XCTAssertTrue(descendants(root).compactMap { $0 as? NSTextField }.contains { $0.stringValue == quitStatus })
+        try snapshot(root, name: "savings-quit-status")
+        assertControlsFit(root, in: root)
         controller.close()
     }
 }

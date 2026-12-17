@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 public struct DesktopEvent: Codable {
-    public enum Action: String, Codable { case recommendation, dismissed, lowerPriority, suspend, resume }
+    public enum Action: String, Codable { case recommendation, dismissed, lowerPriority, suspend, resume, quit }
     public enum Status: String, Codable { case attempted, succeeded, failed }
     public let timestampMilliseconds: Int64
     public let identity: ProcessIdentity

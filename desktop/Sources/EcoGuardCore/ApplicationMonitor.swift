@@ -17,11 +17,16 @@ public final class ApplicationMonitor {
     private var comparisonCheckpoints: [UUID: ProcessSample] = [:]
     private var completedCPUIntervals: [Int32: ProcessSample] = [:]
     private var timer: Timer?
+    private var quitTimer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var sessionAvailable = true
     private let actions = ProcessActionController()
+    private let quitting = ApplicationQuitController()
     public var activeSuspensionCount: Int { actions.activeCount }
     public var activeSuspensions: [ProcessIdentity] { actions.activeIdentities }
+    public var pendingQuits: [ProcessIdentity] { quitting.pendingIdentities }
+    public var recentlyQuitApplications: [RecentlyQuitApplication] { quitting.recentlyQuit }
+    public var quitStatus: String? { quitting.statusMessage }
     public var applicationRows: [DesktopApplicationRow] {
         DesktopApplicationRow.make(applications: applications, decisions: decisions,
             preferences: state.preferences, userID: getuid(), ownPID: getpid())
@@ -34,6 +39,7 @@ public final class ApplicationMonitor {
         state = loaded.state; warning = loaded.warning
         state.updateComparisons { $0.invalidate("Monitoring restarted before the after reading.") }
         actions.onEvent = { [weak self] event in try self?.record(event) }
+        quitting.onEvent = { [weak self] event in try self?.record(event) }
     }
 
     public func start() {
@@ -75,6 +81,8 @@ public final class ApplicationMonitor {
     public func stop() {
         precondition(Thread.isMainThread)
         timer?.invalidate(); timer = nil
+        quitTimer?.invalidate(); quitTimer = nil
+        quitting.reset()
         observers.forEach { workspace.notificationCenter.removeObserver($0) }; observers = []
         recover { try actions.resume(reason: "normalQuit") }
         resetObservations()
@@ -156,6 +164,8 @@ public final class ApplicationMonitor {
         let updated = state.reset(scope)
         try store.save(updated)
         state = updated; warning = nil
+        quitTimer?.invalidate(); quitTimer = nil
+        quitting.reset()
         activity = ApplicationActivityTracker(); recommendationGate = RecommendationGate()
         resetObservations()
         // Keep a full reset empty and paused until an explicit resume or refresh.
@@ -169,12 +179,13 @@ public final class ApplicationMonitor {
         guard state.preferences.enabled, sessionAvailable, recommendationGate.permits(now: now) else { return nil }
         return RecommendationSelection.select(decisions: decisions, now: now,
             lastActive: { activity.lastActive(for: $0) }, lastRecommendation: { activity.lastRecommendation(for: $0) },
-            excluded: actions.activeIdentities)
+            excluded: actions.activeIdentities + quitting.pendingIdentities)
     }
 
     public func validateRecommendation(_ app: ApplicationObservation) throws {
         precondition(Thread.isMainThread)
         guard !actions.activeIdentities.contains(app.sample.identity) else { throw ProcessActionError.alreadyLeased }
+        guard !quitting.pendingIdentities.contains(app.sample.identity) else { throw ApplicationQuitError.alreadyRequested }
         try actionContext(for: app).validate(expected: app)
     }
 
@@ -218,6 +229,7 @@ public final class ApplicationMonitor {
 
     public func lowerPriority(_ app: ApplicationObservation, acknowledged: Bool) throws {
         precondition(Thread.isMainThread)
+        guard !pendingQuits.contains(app.sample.identity) else { throw ApplicationQuitError.alreadyRequested }
         do { try actions.lowerPriority(app, acknowledged: acknowledged) { try self.actionContext(for: app) } }
         catch { recover { try actions.resume(reason: "actionFailed") }; throw error }
         onChange?()
@@ -225,9 +237,46 @@ public final class ApplicationMonitor {
 
     public func suspend(_ app: ApplicationObservation, confirmation: SuspensionConfirmation?) throws {
         precondition(Thread.isMainThread)
+        guard !pendingQuits.contains(app.sample.identity) else { throw ApplicationQuitError.alreadyRequested }
         do { try actions.suspend(app, confirmation: confirmation) { try self.actionContext(for: app) } }
         catch { recover { try actions.resume(reason: "actionFailed") }; throw error }
         onChange?()
+    }
+
+    public func quitUnusedApplication(_ app: ApplicationObservation, confirmation: QuitConfirmation?) throws {
+        precondition(Thread.isMainThread)
+        try quitting.request(app, confirmation: confirmation,
+            suspended: activeSuspensions.contains(app.sample.identity)) { try self.actionContext(for: app) }
+        if quitTimer == nil {
+            let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.checkQuitRequests() }
+            timer.tolerance = 0.2
+            RunLoop.main.add(timer, forMode: .common)
+            quitTimer = timer
+        }
+        checkQuitRequests()
+    }
+
+    private func checkQuitRequests() {
+        recover { try quitting.collectFinished() }
+        if quitting.pendingIdentities.isEmpty { quitTimer?.invalidate(); quitTimer = nil }
+        onChange?()
+    }
+
+    public func reopenQuitApplication(_ app: RecentlyQuitApplication, completion: @escaping (Error?) -> Void) throws {
+        precondition(Thread.isMainThread)
+        let url = try quitting.reopenURL(for: app.id)
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        configuration.createsNewApplicationInstance = false
+        workspace.openApplication(at: url, configuration: configuration) { [weak self] running, error in
+            DispatchQueue.main.async {
+                if let error { completion(error); return }
+                guard running != nil else { completion(ApplicationQuitError.reopenUnavailable); return }
+                self?.quitting.didReopen(app.id)
+                self?.refreshApplications()
+                completion(nil)
+            }
+        }
     }
 
     private func liveObservation(for app: ApplicationObservation) throws -> ApplicationObservation {
@@ -268,6 +317,15 @@ public final class ApplicationMonitor {
 
     private func recordComparison(_ event: DesktopEvent, in updated: inout DesktopState) {
         let pid = event.identity.pid
+        if event.action == .quit && event.status == .attempted {
+            updated.updateComparisons {
+                if $0.identity == event.identity { $0.invalidate("Quit requested before the after reading. Process exit is not a zero-RSS sample.") }
+            }
+            comparisonBaselines.removeValue(forKey: pid)
+            comparisonCheckpoints = comparisonCheckpoints.filter { entry in
+                updated.comparisons.contains { $0.id == entry.key && $0.isPending }
+            }
+        }
         if event.action == .resume && event.status == .attempted {
             updated.updateComparisons {
                 if $0.identity == event.identity && $0.action == .suspend {
