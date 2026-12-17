@@ -1,0 +1,63 @@
+{
+  "source": "lifecycle-smoke-runs.json",
+  "summaryMatchesRawRuns": true,
+  "runs": [
+    {
+      "pair": 1,
+      "mode": "baseline",
+      "cpuSeconds": 0.6767790000000006,
+      "bodyBytes": 589824,
+      "rssMiBMinutes": 147.01257249036684,
+      "observedSeconds": 5.9999111670000005
+    },
+    {
+      "pair": 1,
+      "mode": "treatment",
+      "cpuSeconds": 0.8678669999999999,
+      "bodyBytes": 198582,
+      "rssMiBMinutes": 120.75892517159856,
+      "observedSeconds": 6.000062708
+    },
+    {
+      "pair": 2,
+      "mode": "treatment",
+      "cpuSeconds": 1.1016610000000004,
+      "bodyBytes": 397164,
+      "rssMiBMinutes": 139.83391766828044,
+      "observedSeconds": 5.999635624999999
+    },
+    {
+      "pair": 2,
+      "mode": "baseline",
+      "cpuSeconds": 0.8177750000000001,
+      "bodyBytes": 720896,
+      "rssMiBMinutes": 148.23747691745103,
+      "observedSeconds": 6.000245041999999
+    },
+    {
+      "pair": 3,
+      "mode": "baseline",
+      "cpuSeconds": 0.6961319999999995,
+      "bodyBytes": 786432,
+      "rssMiBMinutes": 146.7238459784782,
+      "observedSeconds": 6.001253540999999
+    },
+    {
+      "pair": 3,
+      "mode": "treatment",
+      "cpuSeconds": 0.6969840000000005,
+      "bodyBytes": 132059,
+      "rssMiBMinutes": 110.55299745421172,
+      "observedSeconds": 6.000073292000001
+    }
+  ],
+  "restoreLatenciesMs": [
+    131.5157080000008,
+    141.8089999999993,
+    128.82741600000008,
+    121.77929199999926,
+    128.4547500000008,
+    130.40279100000043,
+    135.70520899999974
+  ]
+}

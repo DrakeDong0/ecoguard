@@ -1,0 +1,43 @@
+\section{Key Design Choices}\label{sec:highlights}
+\subsection{Application and tab eligibility}
+Native candidacy combines permission, inactivity and resource evidence. Let $E$ mean enrolled, $P$ protected, $B$ a known background target, $F$ a valid fresh observation and $I$ the observed inactivity duration. With threshold $\tau$, CPU utilization $u$ measured as percent of one core, and resident memory $m$, a simplified predicate is
+\begin{equation}
+ \begin{aligned}
+ &E \land \neg P \land B \land F \land (I\geq\tau)\\
+ &{}\land \bigl(u\geq2\%\ \lor\ m\geq200\,\mathrm{MiB}\bigr).
+ \end{aligned}
+\end{equation}
+The implementation additionally validates ownership, process identity, regular-app status, agreement between the bundle and executable and built-in exclusions. Unknown foreground state prevents candidacy. Freshness is checked within five seconds at the decision boundary; new processes, setting changes and observation interruptions grant fresh inactivity grace. The default threshold is thirty minutes, configurable from one to 1,440 minutes. A thirty-minute per-bundle cooldown and one-minute global spacing reduce repeated recommendations.
+
+Browser eligibility checks whether tabs are active, pinned, private, loading or already discarded. It also considers site and tab protection, recent reuse, interaction grace, page safety and downloads. Missing or stale safety responses block unloading. Standard mode allows at most two attempts per scan; aggressive mode reduces grace and reuse restrictions and permits up to ten while preserving the independent safety exclusions. The policy deliberately accepts some missed opportunities when evidence is uncertain.
+
+\subsection{Confirmed actions and watchdog recovery}
+A PID alone can be reused. EcoGuard binds a native action to PID, owner, start time and executable path, then checks those fields against current observations. A suspension confirmation is single-use, expires after thirty continuous seconds and contains an integer duration in the range one to thirty minutes. The slider changes only the proposed duration; it does not itself act on the target.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/recommendation.png}
+\caption{Offscreen AppKit rendering of the recommendation UI with a thirty-minute pause selected. The name and CPU/RSS values are synthetic test inputs. The final confirmation can adjust the duration again before approval.}
+\Description{A recommendation panel shows resource readings, a slider from one to thirty minutes, and buttons for lower priority, pause, show, protect and dismiss.}
+\label{fig:recommendation}
+\end{figure}
+
+The watchdog owns both STOP and CONT, preventing a controller from issuing a late stop after its supervisor has already resumed the process. Its continuous-clock deadline is derived from the confirmed duration, capped at thirty minutes. Pipe loss, controller death and watchdog termination signals request earlier recovery. The controller also requests resume on foreground activation, explicit resume, monitoring pause, protection, unenrollment, session transitions and normal quit. These mechanisms bound ordinary pauses without assuming that the menu application's main thread remains responsive. They do not cover simultaneous loss of controller and watchdog, kernel failure, or recovery execution while the Mac is asleep.
+
+Lower priority increases niceness to at least ten without increasing the priority of an already lower-priority target. This changes scheduling preference rather than imposing a CPU budget. Restoring normal priority may require relaunching the target, as the confirmation warns. Suspension stops only the main process and preserves its address space. The allocation remains, although macOS may compress or reclaim resident pages. Neither mechanism guarantees memory reclamation or energy savings.
+
+\subsection{Restoration-cost estimates}
+Tab unloading can exchange background activity for reload activity. EcoGuard's optional cost gate uses site-specific calibration plus completed local lifecycle observations. Over a thirty-minute horizon, it estimates restoration probability using Laplace smoothing,
+\begin{equation}
+ \hat p=\frac{n_{\mathrm{restored}}+1}{n_{\mathrm{episodes}}+2},
+\end{equation}
+where $n_{\mathrm{episodes}}$ counts eligible recorded unload episodes and $n_{\mathrm{restored}}$ counts those restored within the horizon. The mean unloaded duration $\bar T$ is capped at that horizon. Only cohorts at least thirty minutes old, with at least five episodes, compatible inactivity ranges and observations within thirty days enter the estimate. Profiles contain idle CPU/network rates, restoration costs, measured overhead and latency; invalid or stale profiles fall back to ordinary eligibility.
+
+The estimated CPU benefit is
+\begin{equation}
+ \widehat{\Delta C}=r_C\bar T-\hat p C_R-C_O,
+\end{equation}
+where $r_C$ is calibrated idle CPU seconds per second, $C_R$ restoration CPU seconds and $C_O$ measured overhead. A parallel byte calculation remains in bytes; it is not added to CPU time. The gate requires a positive CPU margin exceeding twenty percent of gross CPU benefit, nonnegative expected byte benefit, and a restoration-latency bound of three seconds. The twenty-percent margin is a policy choice, not a confidence interval or a physical conversion to joules. No calibrated real-site deployment is established by the available smoke measurements.
+
+\subsection{Before/after resource comparisons}
+The native dashboard compares a completed CPU counter interval before an action with the first complete interval after success, rather than reusing a rate that straddles the action. CPU is the change in accumulated user and system CPU time divided by elapsed time, multiplied by one hundred. RSS uses paired resident-memory snapshots. Interrupted observations, changed identities and early resumes yield unavailable results; increases remain visible as negative reductions. The newest two hundred comparisons persist locally. These attribution choices make the readings auditable while leaving background load and scheduling as confounders.

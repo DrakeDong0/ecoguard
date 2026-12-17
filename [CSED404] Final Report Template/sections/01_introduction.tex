@@ -1,0 +1,147 @@
+\section{Introduction} \label{sec:intro}
+This is your introduction section. Please include the following items (but not limited to):
+\begin{itemize}
+    \item Your motivation (e.g., why is your system meaningful?)
+    \item Your objective (e.g., what did you propose and build?)
+    \item Your key identity (e.g., what makes your system unique compared to existing ones?)
+\end{itemize}
+Also, including a representative usage scenario is recommended. 
+At the end of this section, you may include a brief organization of the rest of your report (e.g., In Section 2 you discuss what... In Section 3 you present what...).
+
+Below, brief explanation and examples about \LaTeX are provided. If you are already familiar with \LaTeX, you can skip the rest of Section~\ref{sec:intro} and move directly to Section~\ref{sec:related_works}.
+
+\subsection{Getting familiarized with \LaTeX}
+In a nutshell, \LaTeX~ is a document writing system for computer scientists. \LaTeX, or TeX, is a typesetting system to create, edit, and publish electronic documents, originally invented by Dr. Donald Knuth. Unlike WYSIWIG editors like MS Word, you will work on a project which is a collection of source files. To see what your published version will look like, you need to `compile' your sources. If you are familiar how HTML or Markdown work, you can assume that \LaTeX~ is conceptually similar to them.
+
+Thus, just reading this document may not be enough to learn how to work with \LaTeX. This template will be best understood by cross-referencing the compiled version (what you are looking at) and the corresponding source files. In this template, the top-level source file is \texttt{main.tex}. Each section is in its own separate \texttt{.tex} files under \texttt{sections} folder. Figures are located under \texttt{figures} folder. You do not have to comply with the folder structure. You can place your own files anywhere, as long as you provide a correct path when you include it in your manuscript. 
+
+To begin a new paragraph within a section, make double new lines. A single new line in the \LaTeX~ source does not break a paragraph.
+
+To stylize your text, you can make your text \textit{italic}, \textbf{bold-faced}, or \texttt{fixed-width}. There are commands for many other text styles, too. 
+
+Just like when you are coding, you can leave comments in your sources by having a line begin with `\%'. They do not appear on your compiled document. 
+
+Below, I listed several examples to help you familiarize yourself with \LaTeX. You can find how to add or edit some frequently used elements such as figures, tables, equations, code snippets, and references. You will also find how to refer to a specific figure or table inside your document with automatic numbering. Sometimes you may need to refer a previous or future section in your manuscript itself. \LaTeX~ enables you to do it very conveniently; \S~\ref{sec:code_snippet} describes how you can insert a code snippet in your manuscript. 
+
+The examples below are only a tiny bit of \LaTeX. For more information, please refer to \url{https://www.overleaf.com/learn}. When you have troubles, just google your issue. You will find lots of questions and answers in \url{stackoverflow.com}, etc. There is even a dedicated category for \LaTeX at stackexchange, \url{https://tex.stackexchange.com/}. 
+
+
+
+\subsection{Inserting a code snippet} \label{sec:code_snippet}
+You can insert a block of code with automatic syntax-highlighting applied.
+
+\begin{lstlisting}[language=Java, caption={This is your code snippet.}, label={code:helloworld}]
+/* This is a simple Java program.
+   FileName : "HelloWorld.java". */
+class HelloWorld
+{
+    // Your program begins with a call to main().
+    // Prints "Hello, World" to the terminal window.
+    public static void main(String args[])
+    {
+        System.out.println("Hello, World");
+    }
+}
+\end{lstlisting}
+
+This is how you refer to your code block. The number of your code block is automatically determined. Listing~\ref{code:helloworld} shows an example of hello world in Java.
+
+
+
+\subsection{Inserting figures} \label{sec:figures}
+You can also insert a figure. In \LaTeX, you do not need to manually position your figures. Your figures and tables will be positioned automatically. By default, your figure will appear filling the column. You can adjust the figure width by changing the width value; it takes a floating-point number. Aspect ratio remains unaffected. 
+\begin{figure}
+    \centering
+    \includegraphics[width=1.0\columnwidth]{figures/sample_figure.png}
+    \caption{This is your figure.}
+    \label{fig:sample_figure}
+\end{figure}
+
+If you need a large figure, you can make it occupy both two columns by using an asterisk (*). Please see the document source to find how. Note that this double-column figure may appear in the next page. 
+\begin{figure*}
+    \centering
+    \includegraphics[width=1.0\textwidth]{figures/sample_figure.png}
+    \caption{This is your figure across two columns.}
+    \label{fig:sample_figure_double}
+\end{figure*}
+
+You can refer to your figure in the same way you referred to your code. Figure~\ref{fig:sample_figure} shows a sample single-column figure. Figure~\ref{fig:sample_figure_double} shows a sample double-column figure.
+
+
+
+\subsection{Inserting a table} \label{sec:tables}
+Likewise, you can insert a table. Table~\ref{tab:perfect_steak} lists the internal temperature per doneness. 
+\begin{table}
+    \centering
+    \small
+        \begin{tabular}{|c|c|c|}
+            \hline
+            \textbf{Doneness}       & Internal temp.      & Description            \\ 
+            \hline
+            \textbf{Rare}           & 52 - 55\textdegree C      & Mostly red             \\
+            \textbf{Medium Rare}    & 55 - 60\textdegree C      & Pink with red center   \\
+            \textbf{Medium}         & 60 - 65\textdegree C      & Pink throughout        \\
+            \textbf{Medium Well}    & 65 - 70\textdegree C      & Brown with pink center \\
+            \textbf{Well Done}      & 70\textdegree C - above   & This is a shoe         \\ 
+            \hline
+        \end{tabular}
+        \caption{Cooking the perfect steak.}
+    \label{tab:perfect_steak}
+\end{table}
+
+
+
+\subsection{Inserting equations}
+You can insert mathematical expressions in two ways: \textit{inline} or as a \textit{block}. 
+
+This is inline example. 
+For a right triangle, let $c$ denote the length of the hypotenuse and $a$ and $b$ denote the lengths of the other two sides. 
+Then, Pythagorean theorem dictates that $c = \sqrt{a^2 + b^2}$. 
+
+For longer mathematical expressions, you can also make it an equation block as below. 
+\begin{equation}
+    c = \sqrt{a^2 + b^2}\\    \label{eq:pythagorean} 
+\end{equation}
+To refer to an equation, Equation~\ref{eq:pythagorean} represents the Pythagorean theorem.
+
+To have your equation appear multi-lined, please use \texttt{aligned} environment as below.
+\begin{equation}
+  \begin{aligned}
+    A & = B + C\\
+      & = D + E + F\\
+      & = G
+  \end{aligned}
+\end{equation}
+
+
+
+\subsection{Bulleted list} \label{sec:bulleted_list}
+You can create a list of bulleted items. 
+\begin{itemize}
+\item
+This is your first item.
+\item
+This is your second item.
+\item
+This is your third item.
+\end{itemize}
+
+
+
+\subsection{Citing a reference} \label{sec:citing}
+To cite an existing work (e.g., a paper, a book, a web page, etc.), you need to add a BibTeX entry to \texttt{references.bib} file. If your reference is a paper, obtaining its BibTeX entry is straightforward. Find your reference by its title (and additionally by the author names or conference name, if ambiguous) in Google Scholar. You will see the result as shown in Figure~\ref{fig:google_scholar}. Click for the double-quotation icon (\") below your paper. A dialog will pop up. Then click the `BibTex' link. A plain text BibTeX entry will appear. Copy the entire text block and paste in \texttt{references.bib}, which is a list of multiple BibTeX entries. The order is irrelevant. Then, you can cite it in your document like the followings. (See the document source to find how.)
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=1.0\columnwidth]{figures/google_scholar.png}
+    \caption{Google Scholar search results.}
+    \label{fig:google_scholar}
+\end{figure}
+
+BackDoor~\cite{roy2017backdoor} presented a system to inject an ultrasound voice command to a regular audible-spectrum microphone. 
+The Department of Computer Science and Engineering at POSTECH has currently 185 undergraduate students and 183 graduate students enrolled, according to its website~\cite{postech_cse}.
+
+
+
+\subsection{한글 섹션}
+한글로 작성할 경우 이렇게 나타납니다. \textit{이탤릭}, \textbf{굵은 글씨}, \texttt{고정폭 글꼴} 등도 사용할 수 있습니다. \texttt{main.tex} 파일에서 \verb|\usepackage{kotex}| 행을 삭제하면 더 이상 한글이 지원되지 않습니다. 

@@ -232,7 +232,7 @@ function updateUnloadedControls() {
 }
 
 function renderUnloadedTabs() {
-  unloadedSummary.textContent = `Unloaded tabs (${unloadedTabs.length})`;
+  unloadedSummary.textContent = `Unloaded and empty tabs (${unloadedTabs.length})`;
   unloadedList.replaceChildren();
   unloadedChecks = new Map();
   for (const tab of unloadedTabs) {
@@ -268,7 +268,7 @@ function renderUnloadedTabs() {
   if (!unloadedTabs.length) {
     const empty = document.createElement('li');
     empty.className = 'hint';
-    empty.textContent = 'No unloaded tabs.';
+    empty.textContent = 'No unloaded or empty tabs.';
     unloadedList.append(empty);
   }
   updateUnloadedControls();
@@ -287,6 +287,7 @@ async function refreshUnloadedTabs() {
   unloadedRefreshPromise = (async () => {
     do {
       unloadedRefreshAgain = false;
+      const previousTabs = new Map(unloadedTabs.map(tab => [tab.id, tab]));
       const response = await request({ type: 'unloadedTabsStatus' });
       if (Array.isArray(response.tabs)) {
         unloadedTabs = response.tabs;
@@ -300,8 +301,12 @@ async function refreshUnloadedTabs() {
       } else {
         throw new Error('Could not load unloaded tabs. Reload EcoGuard in chrome://extensions and reopen the popup.');
       }
-      const available = new Set(unloadedTabs.map(tab => tab.id));
-      selectedUnloadedIds = new Set([...selectedUnloadedIds].filter(id => available.has(id)));
+      const available = new Map(unloadedTabs.map(tab => [tab.id, tab]));
+      selectedUnloadedIds = new Set([...selectedUnloadedIds].filter(id => {
+        const before = previousTabs.get(id), after = available.get(id);
+        return after && (before?.blank === true) === (after.blank === true) &&
+          (after.blank !== true || before.url === after.url);
+      }));
       renderUnloadedTabs();
     } while (unloadedRefreshAgain);
     return unloadedTabs.length;
@@ -322,13 +327,15 @@ async function refreshUnloadedTabs() {
 closeUnloaded.addEventListener('click', async () => {
   if (closeUnloaded.disabled || unloadedBusy() || selectedUnloadedIds.size === 0) return;
   const tabIds = [...selectedUnloadedIds];
+  const blankTabs = unloadedTabs.filter(tab => tab.blank && selectedUnloadedIds.has(tab.id))
+    .map(({ id, url }) => ({ id, url }));
   unloadedClosing = true;
   updateUnloadedControls();
-  unloadedFeedback.textContent = 'Closing unloaded tabs…';
+  unloadedFeedback.textContent = 'Closing selected tabs…';
   let summary;
   try {
-    const result = await request({ type: 'closeUnloadedTabs', tabIds });
-    summary = `Closed ${result.closed} unloaded tab${result.closed === 1 ? '' : 's'}.`;
+    const result = await request({ type: 'closeUnloadedTabs', tabIds, ...(blankTabs.length ? { blankTabs } : {}) });
+    summary = `Closed ${result.closed} tab${result.closed === 1 ? '' : 's'}.`;
     if (result.skipped) summary += ` Skipped ${result.skipped} changed or unavailable tab${result.skipped === 1 ? '' : 's'}.`;
     if (result.failed) summary += ` Could not close ${result.failed} tab${result.failed === 1 ? '' : 's'}; try again.`;
   } catch (error) { summary = error.message; }
@@ -350,7 +357,8 @@ function unloadedTabsChanged() {
     .catch(error => { unloadedFeedback.textContent = error.message; });
 }
 chrome.tabs?.onUpdated?.addListener((id, change) => {
-  if (['discarded', 'pinned', 'url', 'title'].some(key => Object.hasOwn(change, key))) unloadedTabsChanged();
+  if (['discarded', 'pinned', 'url', 'pendingUrl', 'status', 'audible', 'title']
+    .some(key => Object.hasOwn(change, key))) unloadedTabsChanged();
 });
 for (const event of ['onCreated', 'onRemoved', 'onActivated', 'onReplaced']) {
   chrome.tabs?.[event]?.addListener(unloadedTabsChanged);

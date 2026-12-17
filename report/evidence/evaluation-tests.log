@@ -1,0 +1,27 @@
+
+> ecoguard@0.1.2 test:evaluation
+> node --test scripts/evaluation/*.test.mjs
+
+✔ file importer resolves relative raw paths, preserves evidence, hashes inputs and creates private new summaries (149.610166ms)
+✔ invalid/partial JSON and symlink/directory/oversized sources fail before creating output (146.652209ms)
+✔ CLI emits JSON only on success and gives nonzero argument/validation failures (219.158541ms)
+✔ native import excludes warmup and derives CPU, observed RSS, system bytes and battery discharge (7.208041ms)
+✔ combined import keeps browser and native attribution separate with counts and treatment-minus-baseline deltas (3.158583ms)
+✔ optional energy uses only supplied coefficient, labels modeling and preserves nulls (4.0115ms)
+✔ missing process readings remain null rather than being filled with zero (0.111625ms)
+✔ unavailable network, interface changes and counter rollbacks invalidate the whole network delta (0.237792ms)
+✔ AC, charging, unknown power and rising battery percentages exclude battery discharge including warmup (0.331458ms)
+✔ suspension gaps retain coverage and endpoint CPU without interpolating RSS; missing boundaries reject (0.294792ms)
+✔ native report rejects malformed, partial, identity-switched, regressed or precision-losing observations (0.739208ms)
+✔ summary rejects incompatible metadata, missing/duplicate pairs, source reuse and bad experimental conditions (8.823542ms)
+✔ evaluation enforces real warmup/observation minimums rather than relabeling smoke data (0.398292ms)
+✔ complete evaluation accepts three alternating pairs with 120-second warmup and 600-second observation (0.550166ms)
+✔ browser arrays import by index with provenance and reject conflicting metadata or raw metrics (1.279542ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 691.893833

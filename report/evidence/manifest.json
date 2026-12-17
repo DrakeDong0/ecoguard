@@ -1,0 +1,84 @@
+{
+  "reportDate": "2026-12-16",
+  "author": "Drake Dong",
+  "template": "[CSED404] Final Report Template",
+  "format": "acmart sigconf, 10pt, nonacm, two columns",
+  "guidelineCoverage": {
+    "Introduction": "Motivation, objective, distinguishing design and representative scenario.",
+    "Related Works": "Browser policy, browser energy measurement research, App Nap and SleepServer, with differences in scope.",
+    "Architecture": "Component diagram, data/control paths, deployment boundaries and interaction flow.",
+    "Highlights": "Eligibility, confirmations/watchdog, restoration-cost accounting and observed comparisons.",
+    "Implementation & Experiments": "Functional test suites, recorded browser acceptance, a complete one-minute release-watchdog timing trial and audited paired browser lifecycle measurements.",
+    "Discussion": "Implementation scope, limitations, incomplete acceptance and future evaluation.",
+    "Conclusion": "Contribution and practical evidence limits."
+  },
+  "evidence": [
+    {
+      "file": "browser-acceptance.json",
+      "sha256": "2764eef4fea03a7d73367a7eabbd13f15ac67adca653b863dd7026ef8afa3904"
+    },
+    {
+      "file": "browser-unit-tests.log",
+      "sha256": "a65bc2795a3b3d9c7bfc76d90080173a0aadd9bd11d23de6776b7394d12a874f"
+    },
+    {
+      "file": "evaluation-tests.log",
+      "sha256": "e153f8226d19fa77c2e4bc07328b2753d752a2ff966b890dd82da1e3e73d8c1a"
+    },
+    {
+      "file": "lifecycle-audit.json",
+      "sha256": "1842a0f930cce2b39f2edab9d61ed87206facce06699c0a1c7a1f6674b0b3b95"
+    },
+    {
+      "file": "lifecycle-smoke-runs.json",
+      "sha256": "3195dabce03a976fd0ee5cf1d42c23d4fbb352fe8315896b2e77f6baedc8e29a"
+    },
+    {
+      "file": "lifecycle-smoke-summary.json",
+      "sha256": "71ecc9d2dc7ea52d61f44b14f1cbdb6b7700018fd60556860af399c3da188a5a"
+    },
+    {
+      "file": "native-tests.log",
+      "sha256": "463329471a41f03d02576ba56e5bd6a015a0748c8800aeefe5f56fa49fecdd2d"
+    },
+    {
+      "file": "watchdog-timing.json",
+      "sha256": "d2981439b6fbac05c04ddb5fb58e2b04aadec4a99cd9f0c52259d032c781c8e8"
+    }
+  ],
+  "limitations": [
+    "Recorded browser acceptance is dated 2026-12-14; its fingerprint matches the current built extension.",
+    "Native tests include real watchdog requests resumed early, not a full thirty-minute wall-clock timeout.",
+    "Lifecycle samples are short smoke runs, not a sustained energy or battery study.",
+    "No live accessibility, multi-display, save-picker or sleep/wake acceptance is claimed."
+  ],
+  "pdfValidation": {
+    "pages": 7,
+    "overflowWarnings": 0,
+    "unresolvedReferences": 0,
+    "visualReview": "All seven revised pages rendered with pdftoppm and visually inspected; no visible clipping, overlap or broken tables.",
+    "bibtexMetadataWarnings": 7,
+    "reviewDate": "2026-12-16"
+  },
+  "revisionHighlights": [
+    "Rewrote abstract around observed results and tightened design contributions.",
+    "Corrected and compacted the architecture diagram.",
+    "Added browser energy measurement research and updated bibliography metadata.",
+    "Recorded full sixty-second watchdog recovery in one disposable-worker trial.",
+    "Recomputed the browser lifecycle summary from raw samples.",
+    "Improved final-page references layout while preserving template geometry."
+  ],
+  "reportReview": {
+    "guidelines": "All seven supplied template sections covered; no separate rubric or page limit available.",
+    "style": "Simplified abstract, introduction, headings, discussion and conclusion; reduced repeated abstract phrasing.",
+    "clarifications": [
+      "Priority restoration may require target relaunch.",
+      "Native live UI acceptance remains pending.",
+      "Missing processor-model/RAM metadata explicitly disclosed.",
+      "Restoration equation counts and figure provenance clarified."
+    ],
+    "numericalResultsChanged": false,
+    "reviewPath": "output/EcoGuard-Report-Review.md",
+    "validationPath": "output/EcoGuard-Report-Validation.json"
+  }
+}

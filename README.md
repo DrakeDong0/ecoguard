@@ -7,7 +7,7 @@ EcoGuard helps manage unused resources through a macOS menu bar app and a Chromi
 - **Mac app:** observes enrolled background apps, recommends actions, and lets you lower priority or pause an app for **1–30 minutes** using a slider. Every process action requires your confirmation.
 - **App protection:** exclude apps from recommendations. Built-in protections cover system apps and common browsers, development tools, communication apps and password managers.
 - **Savings dashboard:** compare observed main-process CPU and memory readings before and after approved actions.
-- **Browser extension:** automatically unload eligible idle tabs, protect tabs or sites, restore the last EcoGuard-unloaded tab, and manually close unloaded tabs.
+- **Browser extension:** automatically unload eligible idle tabs, protect tabs or sites, restore the last EcoGuard-unloaded tab, and manually close unloaded or empty tabs.
 - **Local data controls:** export history and reset EcoGuard data separately for the Mac app and extension.
 
 ## Build
@@ -82,7 +82,7 @@ Eligible background tabs unload automatically after the threshold and a subseque
 - **Protect this tab** lasts for the session; **Protect this site** persists and covers subdomains. Remove saved rules under **Manage protected sites**.
 - **Check background tabs** shows idle times and reasons tabs are being kept.
 - **Restore last unloaded tab** selects an existing tab unloaded by EcoGuard; it cannot recover closed tabs.
-- **Close unloaded tabs** immediately closes the displayed selection, including Chrome-unloaded tabs. Site/tab protection applies to automatic unloading and does not exempt this explicit selection.
+- **Unloaded and empty tabs** lets you select and close unloaded tabs (including Chrome-unloaded tabs) and empty New Tab or `about:blank` pages across windows. Empty tabs appear without an idle wait, including active or pinned empty tabs. Closing rechecks their empty-page URL and skips tabs that navigate or start loading. Site/tab protection applies to automatic unloading and does not exempt this explicit selection.
 - **Check expected restore costs** uses imported measurements and local restore outcomes to avoid unfavorable unload/restore tradeoffs. Sites without calibration retain the normal idle policy.
 - **Export history as JSON** opens a save dialog; check Chrome's Downloads page for completion. Reset controls offer separate history, learned-delay and full resets.
 
@@ -105,3 +105,13 @@ npm run package          # Release ZIPs and checksums under build/
 ```
 
 Native tests need a macOS login session and permission to change priority on their own disposable workers. Automated tests do not establish live accessibility, multi-display or sleep/wake behavior, or actual energy savings.
+
+## Final report
+
+The LaTeX report starts at `report/main.tex` and follows the supplied CSED404 ACM template. It includes the seven required sections, figures, references and supporting evidence. With Tectonic or a TeX distribution containing `latexmk` installed, compile it with:
+
+```sh
+bash report/build.sh
+```
+
+The PDF is written to `output/pdf/EcoGuard-Final-Report.pdf`. The source archive at `output/EcoGuard-LaTeX-Source.zip` can also be uploaded to Overleaf.

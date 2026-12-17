@@ -310,7 +310,7 @@ try {
       { label: 'unloaded tab checkbox' });
     assert.equal(await popup.evaluate('document.getElementById("close-unloaded").disabled'), true);
     await popup.evaluate(`document.querySelector('#unloaded-tabs input[value="${closeId}"]').click()`);
-    await click('close-unloaded', 'unloaded-feedback', 'Closed 1 unloaded tab');
+    await click('close-unloaded', 'unloaded-feedback', 'Closed 1 tab');
     assert.equal(await tabFor(restoredFixture), undefined);
     assert.ok(await tabFor(pinned));
   });

@@ -1,0 +1,76 @@
+\section{Architecture}\label{sec:architecture}
+Figure~\ref{fig:architecture} separates the two execution environments. All production observations and saved state remain on the user's computer. There is no native-messaging bridge, remote backend or shared account between the extension and Mac app. Each component has its own policy, persistence and reset scope.
+
+\begin{figure*}[t]
+\centering
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\textbf{Chromium extension}\\[2mm]
+\begin{tikzpicture}[
+ node distance=5mm and 4mm,
+ box/.style={draw=black!65,rounded corners=2pt,fill=black!3,align=center,font=\footnotesize,minimum height=12mm,text width=21mm,inner sep=2pt},
+ flow/.style={-{Stealth[length=1.5mm]},thick},
+ control/.style={-{Stealth[length=1.5mm]},dashed,thick}]
+\node[box] (probe) {Page probe\\safety + activity};
+\node[box,right=of probe] (policy) {Service worker\\policy + cost gate};
+\node[box,right=of policy] (tabs) {Tabs API\\discard / restore};
+\node[box,below=of probe] (popup) {Popup UI\\user controls};
+\node[box,below=of policy] (store) {Local + session\\state};
+\draw[flow] (probe)--(policy);
+\draw[control] (policy)--(tabs);
+\draw[flow] (policy)--(store);
+\draw[control] (popup.north)--(policy.south west);
+\draw[flow] (store.west)--(popup.east);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\textbf{macOS application}\\[2mm]
+\begin{tikzpicture}[
+ node distance=5mm and 4mm,
+ box/.style={draw=black!65,rounded corners=2pt,fill=black!3,align=center,font=\footnotesize,minimum height=12mm,text width=21mm,inner sep=2pt},
+ flow/.style={-{Stealth[length=1.5mm]},thick},
+ control/.style={-{Stealth[length=1.5mm]},dashed,thick}]
+\node[box] (probe) {OS probes\\NSWorkspace\\libproc};
+\node[box,right=of probe] (policy) {Monitor\\inactivity + rules};
+\node[box,right=of policy] (ui) {Menu + panel\\user confirmation};
+\node[box,below=of probe] (store) {Local JSON\\samples + history};
+\node[box,below=of policy] (action) {Action control\\fresh validation};
+\node[box,below=of ui] (watchdog) {Watchdog\\deadline + pipe};
+\node[box,below=of watchdog] (target) {Selected app\\main process};
+\draw[flow] (probe)--(policy);
+\draw[flow] (policy)--(ui);
+\draw[flow] (policy.south west)--(store.north east);
+\draw[control] (ui.south west)--(action.north east);
+\draw[control] (action.north)--(policy.south);
+\draw[flow] (action)--(store);
+\draw[control] (action)--(watchdog);
+\draw[control] (action.south) |- (target.west);
+\draw[control] (watchdog)--(target);
+\end{tikzpicture}
+\end{minipage}
+\caption{Independent local components. Solid arrows carry observations or records; dashed arrows carry commands. Browser popup actions pass through the service worker. Native commands require fresh validation before an action; priority changes reach the selected process directly, while the watchdog supervises confirmed pauses. The stores are separate.}
+\Description{Side-by-side component diagrams. Browser page observations and popup commands enter a service worker, which controls tab discarding and restoration. Native OS probes feed a monitor and confirmation UI; validated pause commands reach an external watchdog and selected app. Each component stores its own state.}
+\label{fig:architecture}
+\end{figure*}
+
+\subsection{Browser component}
+A Manifest V3 service worker coordinates tab lifecycle events and scans triggered by alarms roughly once a minute. A content script in the isolated top-level HTTP/HTTPS document tracks interaction timestamps and an edit flag that remains set after an edit, and responds to bounded safety inspections. It returns safety flags rather than typed values or page text. The worker combines these observations with tab state, site protection, session activity and download state. It repeats live checks before invoking a discard. A serialized work queue limits races between scans, navigation, settings changes and manual actions.
+
+The popup exposes threshold settings, standard and aggressive modes, pause, protection, diagnostics, restore, manual closing and data controls. Persistent settings and bounded history use local storage; tab exceptions and temporary pause use session storage. When a discarded tab returns, the worker tracks the confirmed lifecycle relationship and updates local restoration feedback.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\columnwidth]{figures/browser-popup.png}
+\caption{The extension popup captured during the recorded isolated-profile Chrome acceptance run. It exposes unloading controls and explanations independently of the native app.}
+\Description{The EcoGuard browser popup shows pause/resume, an inactivity threshold, aggressive mode and the expected restore-cost option.}
+\label{fig:browser-popup}
+\end{figure}
+
+\subsection{Native component}
+The Swift package separates \texttt{EcoGuardCore}, AppKit UI, the menu application, a watchdog executable and a disposable workload. A small C layer reads process identity and counters and performs guarded process operations. NSWorkspace supplies application and foreground metadata; libproc observations cross-check the main executable. An application monitor samples roughly every fifteen seconds and maintains session-only inactivity tracking.
+
+The leaf menu opens Settings, a nonactivating recommendation panel and a Savings dashboard. Confirmed actions pass through a controller that obtains a fresh policy context. For suspension, a separate watchdog must complete a readiness/arming handshake before it issues STOP. A private JSON store retains settings, samples, action events and comparisons; storage failures pause monitoring while recovery is still attempted.
+
+\subsection{Interaction flow}
+For the native usage scenario, opening a target makes it observable, enrollment grants permission to recommend it, and background activity tracking establishes the inactivity interval. A recommendation explains the app's name, resource readings and threshold. The pause slider selects a whole-minute duration; a separate confirmation binds that duration to the target instance. Returning to the app or selecting Resume all requests early recovery. Browser unloading follows a separate automatic path with protection checks rather than this native confirmation workflow.

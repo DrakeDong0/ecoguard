@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "kind": "watchdog-timeout-observation",
+  "trials": 1,
+  "requestedDurationMilliseconds": 60000,
+  "armSentContinuousNanoseconds": 1122365328800958,
+  "stopObservedContinuousNanoseconds": 1122365328962500,
+  "lastStoppedContinuousNanoseconds": 1122425342179750,
+  "resumeObservedContinuousNanoseconds": 1122425354094916,
+  "observedStopToResumeMilliseconds": 60025.132,
+  "finalObservationGapMilliseconds": 11.915,
+  "workerPID": 78403,
+  "watchdogExitCode": 0,
+  "sameIdentityAfterResume": true,
+  "passed": true,
+  "recordedAt": "2026-12-16T11:34:26.755531+00:00",
+  "platform": "macOS 15.6.1 / arm64",
+  "scope": "One disposable worker created by the experiment; one trial; no UI, sleep or energy measurement.",
+  "inputs": {
+    "report/experiments/watchdog_timing.c": "aaec8a690742e1f883507f04f89bf942f7c8ee7abb30453f9695e3b610bb60b0",
+    "build/EcoGuard.app/Contents/MacOS/EcoGuardWatchdog": "79d87ce6479487c2283e4a122f077844ea085c647a3ab960af6be0fd68f478fd",
+    "build/desktop-tests/Workload.app/Contents/MacOS/Workload": "d4fdeaf48cef5f5428b389336eedd239030a735526058132049ad4d71fe784e2",
+    "desktop/Sources/CResource/CResource.c": "286ed252906bd5ea983154e952b44168af136324d27f5d26baf9f68d3b3db0d7",
+    "desktop/Sources/CResource/ProcessActions.c": "bad0e516bc11590521f1cf613ab42af0b2d6ec747d8d87de6690b637edc96de3",
+    "desktop/Sources/CResource/include/CResource.h": "8659ed5578607ee206892d88d70ad82e8a831daad1399a589c0e25f778548843"
+  }
+}

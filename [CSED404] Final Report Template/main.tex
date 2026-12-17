@@ -1,0 +1,55 @@
+\documentclass[sigconf,10pt,nonacm,balance=false]{acmart}
+\usepackage[utf8]{inputenc}
+\usepackage{kotex}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tabularx}
+
+\definecolor{commentsColor}{rgb}{0.497495, 0.497587, 0.497464}
+\definecolor{keywordsColor}{rgb}{0.000000, 0.000000, 0.635294}
+\definecolor{stringColor}{rgb}{0.558215, 0.000000, 0.135316}
+\lstset{
+    linewidth=1.0\columnwidth, 
+    breaklines=true, 
+    frame=tb, 
+    basicstyle=\ttfamily\footnotesize, 
+    captionpos=b,
+    numbers=left,
+    % commentstyle=\color{{rgb}{0.497495, 0.497587, 0.497464}}\textit,
+    keywordstyle=\color{keywordsColor}\bfseries, 
+    commentstyle=\color{commentsColor},
+    stringstyle=\color{stringColor}
+}
+
+\title[CSED404 Final Project]{Your System Name: Your Awesome Title}
+
+\author{Your Name}
+\email{your_email@postech.ac.kr}
+\affiliation{\institution{Dept. of Computer Science and Engineering\\POSTECH} \country{}}
+
+%% Uncomment the following to add another author 
+% \author{Your Name}
+% \email{your_email@postech.ac.kr}
+% \affiliation{\institution{Dept. of Computer Science and Engineering\\POSTECH} \country{}}
+
+\date{May 2021}
+
+\begin{document}
+
+\maketitle
+
+% SECTIONS
+\input{sections/01_introduction}
+\input{sections/02_related_work}
+\input{sections/03_architecture}
+\input{sections/04_highlights}
+\input{sections/05_experiments}
+\input{sections/06_discussion}
+\input{sections/07_conclusion}
+
+% REFERENCES
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+
+\end{document}

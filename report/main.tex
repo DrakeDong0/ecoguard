@@ -1,0 +1,34 @@
+\documentclass[sigconf,10pt,nonacm,balance=false]{acmart}
+% Preserve the course template's document class, size and two-column layout.
+\usepackage[utf8]{inputenc}
+% This report is in English; kotex is optional in the supplied template.
+\usepackage{tabularx}
+\setlength{\emergencystretch}{1em}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\settopmatter{printacmref=false,printfolios=true}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\title[CSED404 Final Project]{EcoGuard: Conservative Management of Background Apps and Browser Tabs}
+\author{Drake Dong}
+\email{drakewdong@gmail.com}
+\affiliation{\institution{Dept. of Computer Science and Engineering\\POSTECH}\country{Republic of Korea}}
+\date{December 2026}
+\acmYear{2026}
+\hypersetup{pdftitle={EcoGuard: Conservative Management of Background Apps and Browser Tabs},pdfauthor={Drake Dong}}
+\begin{document}
+\begin{abstract}
+EcoGuard manages inactive browser tabs and macOS applications while giving users controls to protect ongoing work. Its Chromium extension unloads tabs after activity and page-safety checks; an optional policy also estimates reload costs. Its separate macOS menu bar app recommends priority changes or one-to-thirty-minute pauses for applications the user has enrolled. Every native action requires confirmation, and an independent watchdog resumes paused processes. Evaluation combines automated tests, recorded Chrome scenarios, one full watchdog timeout trial and three paired browser trials. The watchdog trial observed recovery after 60.025\,s for a one-minute request. In the browser trials, unloading and reloading used more sampled CPU time despite reducing response-body bytes and the time integral of resident set size (RSS). The prototype therefore demonstrates tab protection, confirmed process control and timed recovery under the tested conditions. Whether these controls save energy or suit everyday use requires longer measurements and user testing.
+\end{abstract}
+\maketitle
+\input{sections/01_introduction}
+\input{sections/02_related_work}
+\input{sections/03_architecture}
+\input{sections/04_highlights}
+\input{sections/05_experiments}
+\input{sections/06_discussion}
+\input{sections/07_conclusion}
+% Start references in a fresh column; keep the template's balance=false layout.
+\newpage
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+\end{document}

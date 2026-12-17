@@ -1,0 +1,64 @@
+\section{Implementation \& Experiments}\label{sec:experiments}
+The evaluation asks three questions: whether the policy preserves designated protected targets, whether a confirmed pause recovers through its watchdog, and how restoration changes short-run resource costs. Functional suites address the first question, a complete timeout observation addresses the second, and paired lifecycle measurements address the third.
+
+\subsection{Implementation and evidence sources}
+The native application uses Swift, AppKit, Foundation, NSWorkspace, libproc and IOKit with a C resource/process layer. The browser extension uses JavaScript, HTML and CSS, with Chrome APIs for tabs, alarms, downloads and storage. Python and Node.js scripts build fixtures, validate artifacts and summarize measurements. Production components require no external backend. The supported minimums are macOS 13 and Chrome 120; native release bundles are locally ad hoc signed and architecture-specific.
+
+The recorded environment is macOS 15.6.1 on arm64, with Swift 6.2.4 and Node.js 26.0.0; the saved browser record identifies Chrome 158.0.8127.109. The saved records do not specify the processor model or installed RAM. Table~\ref{tab:functional} distinguishes automated suites from recorded browser acceptance. Machine-readable evidence is included under \texttt{report/evidence}. Figure~\ref{fig:browser-popup} comes from the Chrome run; Figure~\ref{fig:recommendation} is an offscreen rendering with synthetic observations.
+
+\begin{table}[t]
+\caption{Functional evidence and its scope. Counts are checks or tests, not independent participants or resource benchmarks.}
+\label{tab:functional}
+\small
+\begin{tabularx}{\columnwidth}{@{}l r X@{}}
+\toprule
+Evidence & Result & Scope \\
+\midrule
+Browser unit suite & 183/183 & Policy, worker, safety, controls and cost model; checked Dec. 16. \\
+Native suite & 80/80 & Policy, identity, offscreen UI, history and disposable-process recovery; Dec. 16 record. \\
+Evaluation tools & 15/15 & Import validation, pairing, units and incomplete-run rejection; checked Dec. 16. \\
+Real Chrome & 16/16 & Isolated-profile acceptance record from Dec. 14. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Browser operation and protection}
+The real-Chrome runner loads the production extension in a disposable profile and serves offline fixtures on loopback. Its recorded run lasts approximately five minutes and uses real inactivity thresholds and alarms. It checks popup settings and layout, protected-site persistence, trusted edits and media, worker shutdown, sender validation, alarm-triggered unloading, download vetoes, restoration, export, reset scopes, manual close and restart behavior.
+
+The alarm exercise records two eligible tabs unloaded while protected fixtures remain. The report records zero unwanted interventions among seven designated protected fixtures. This is a finite functional scenario, not a general disruption-rate estimate. An active download blocks an otherwise eligible idle target across an alarm. Restoration selects the existing tab and updates learning; one recorded reload observation is 125\,ms, but a single automation timing does not establish a median restore-latency target. Export is checked through a completed download in a directed output directory, which does not establish native save-picker behavior.
+
+\subsection{Native actions, duration and recovery}
+Native unit and integration tests use supplied policy observations, temporary stores, self sampling and disposable child processes. The eighty-test run records no failures. Action tests exercise guarded priority changes, identity mismatch rejection, short timeout recovery, explicit resume, control-pipe loss, actual disposable-controller death, watchdog termination and failed final authorization. These target test workers rather than working user applications.
+
+For the adjustable pause, requests of one, fifteen and thirty minutes reach the controller/watchdog path and are resumed early. Invalid durations, including zero and values above thirty, are rejected before stopping the target. The low-level watchdog also rejects durations beyond thirty minutes. Existing short-deadline tests exercise timeout mechanics; they do not constitute an elapsed thirty-minute test. UI tests verify slider endpoints, selected-action callbacks, layout and duration persistence in history/comparisons, including older one-minute records.
+
+A separate experiment runs the release watchdog for a complete sixty-second request against one newly created disposable worker. The controller keeps its command pipe open and does not request early resume. It confirms STOP, polls the process state at nominal ten-millisecond intervals, waits for CONT, and revalidates the worker's identity. In this single trial, resume was observed 60.025\,s after the first confirmed stop, with an 11.9\,ms final observation gap. The watchdog exited successfully and the same process remained accessible. This is a sampled deadline observation, not an exact scheduling bound. It covers the release supervisor's one-minute path; full thirty-minute, sleep/wake and UI-driven trials remain separate.
+
+For interactive demonstrations, the disposable workload allocates 256\,MiB, requests nominal 50\,ms CPU bursts each second and exits after twelve minutes. Actual CPU and RSS vary. Complete live accessibility, focus and multi-display acceptance remain pending. Settings and the dashboard suppress routine recommendations while visible, which can obscure the otherwise eligible state during a demonstration.
+
+\subsection{Short paired unload--restore measurements}
+The saved lifecycle smoke experiment uses four local polling tabs, warm cache, three alternating baseline/treatment pairs and a six-second observation horizon. Warmup is 0.5\,s, scheduled return begins after 1\,s, and stabilization is 2\,s. The deterministic per-pair schedules restore two, four and one tabs respectively. Both conditions load EcoGuard with automatic unloading paused; treatment explicitly discards the fixture tabs. Thus, this experiment checks lifecycle instrumentation and the cost of discarding/reloading, rather than comparing an automatic EcoGuard policy against a browser with no extension.
+
+Table~\ref{tab:lifecycle} reports baseline minus treatment. A positive value means a lower observed treatment cost in that column. CPU is sampled across browser processes; bytes count fixture-server response bodies; memory is the time integral of summed RSS. These are separate measurements with different attribution limits.
+
+\begin{table}[t]
+\caption{Recorded smoke differences over short lifecycle windows. Positive means lower treatment cost; the CPU differences are negative. RSS-time is not physical memory freed.}
+\label{tab:lifecycle}
+\small
+\begin{tabular}{@{}l r r r@{}}
+\toprule
+Pair & CPU (s) & Body bytes & RSS-time (MiB min) \\
+\midrule
+1 & $-0.1911$ & 391,242 & 26.25 \\
+2 & $-0.2839$ & 323,732 & 8.40 \\
+3 & $-0.0009$ & 654,373 & 36.17 \\
+\midrule
+Median & $-0.1911$ & 391,242 & 26.25 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The median CPU difference is $-0.1911$\,s: treatment consumes more sampled CPU over this short lifecycle, despite lower response-body bytes and RSS-time. Seven treatment restoration observations range from approximately 121.8 to 141.8\,ms on these local fixtures. The measurements support retaining restoration overhead and negative outcomes in the accounting. They do not show an energy benefit or establish performance on real sites. The sample is small, the windows are deliberately short, no confidence intervals are estimated, shared memory can be counted multiple times, and exiting-process counters can be missed.
+
+\subsection{Reproducibility}
+The companion evidence includes test logs, browser acceptance JSON, raw lifecycle runs, a recomputation audit and the watchdog timing record. The timing controller and repeat script are under \texttt{report/experiments}. The local source fingerprint in the browser acceptance record identifies the packaged files used in that run. Run \texttt{npm test} for browser units, and use \texttt{npm run} with \texttt{test:desktop}, \texttt{test:evaluation} or \texttt{test:browser} for the other suites.

@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "kind": "smoke",
+  "config": {
+    "tabs": 4,
+    "workload": "polling",
+    "cache": "warm",
+    "restoreProbability": 0.5,
+    "restoreAfterSeconds": 1,
+    "horizonSeconds": 6,
+    "warmupSeconds": 0.5,
+    "stabilizationSeconds": 2
+  },
+  "pairCount": 3,
+  "direction": "baseline minus treatment; positive means lower lifecycle resource use",
+  "pairs": [
+    {
+      "pair": 1,
+      "cpuSecondsAvoided": -0.19108799999999937,
+      "bodyBytesAvoided": 391242,
+      "rssMiBMinutesReduced": 26.253647318768273,
+      "idleCPUPerTabSecond": -0.006395983389480622,
+      "idleBytesPerTabSecond": 0,
+      "restoreCPUExtraPerTab": null,
+      "restoreBytesExtraPerTab": null,
+      "restoreLatencyMs": [
+        131.5157080000008,
+        141.8089999999993
+      ],
+      "restoredCount": 2
+    },
+    {
+      "pair": 2,
+      "cpuSecondsAvoided": -0.2838860000000003,
+      "bodyBytesAvoided": 323732,
+      "rssMiBMinutesReduced": 8.403559249170598,
+      "idleCPUPerTabSecond": -0.022109540813764088,
+      "idleBytesPerTabSecond": 0,
+      "restoreCPUExtraPerTab": 0.05139175000000007,
+      "restoreBytesExtraPerTab": -64549,
+      "restoreLatencyMs": [
+        128.82741600000008,
+        121.77929199999926,
+        128.4547500000008,
+        130.40279100000043
+      ],
+      "restoredCount": 4
+    },
+    {
+      "pair": 3,
+      "cpuSecondsAvoided": -0.0008520000000009631,
+      "bodyBytesAvoided": 654373,
+      "rssMiBMinutesReduced": 36.17084852426649,
+      "idleCPUPerTabSecond": -0.01567276491688155,
+      "idleBytesPerTabSecond": 0,
+      "restoreCPUExtraPerTab": null,
+      "restoreBytesExtraPerTab": null,
+      "restoreLatencyMs": [
+        135.70520899999974
+      ],
+      "restoredCount": 1
+    }
+  ],
+  "medianCPUSecondsAvoided": -0.19108799999999937,
+  "medianBodyBytesAvoided": 391242,
+  "medianRSSMiBMinutesReduced": 26.253647318768273,
+  "limitations": [
+    "Smoke runs validate instrumentation, not savings.",
+    "Both conditions load EcoGuard with automatic unloading paused; treatment explicitly discards disposable fixture tabs.",
+    "CPU covers sampled browser processes and can miss final counters of exiting processes.",
+    "RSS integrates summed resident sets; shared pages may be counted more than once. This is not physical memory freed or energy.",
+    "Network counts fixture-server response bodies, not physical-interface bytes. Reloads and stabilization are included.",
+    "Profiles are specific to the measured fixture, machine and cache condition; do not relabel them as real-site measurements."
+  ]
+}
